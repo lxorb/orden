@@ -6,12 +6,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./fold": "./src/fold.ts",
     "./diff": "./src/diff.ts",
     "./plane": "./src/plane.ts",
     "./textops": "./src/textops.ts",
-    "./walk": "./src/walk.ts",
-    "./words": "./src/words.ts"
+    "./walk": "./src/walk.ts"
   },
   "scripts": {
     "test": "vitest run",

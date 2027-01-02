@@ -5,6 +5,6 @@ export function setTerminalIcon(id: string, icon: string | null, colour: string 
   const tab = workspace.tabs.find((one) => one.id === id)
   const spec = tab?.kind === 'terminal' ? readSpec(tab.doc) : null
   if (!tab || !spec) return
-  tab.note.replace(writeSpec({ ...spec, icon: icon ?? '', iconColor: colour ?? '' }), false)
+  tab.note.took(writeSpec({ ...spec, icon: icon ?? '', iconColor: colour ?? '' }))
   workspace.scheduleSession()
 }

@@ -1,6 +1,6 @@
 import { carving, type Split } from '../../link-format/src/api'
 import { links } from '../../link-index/src/api'
-import { oneEdit } from '@orden/markdown/edits'
+import { edits } from '@orden/rooms/diff'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
   asked,
@@ -114,13 +114,12 @@ async function carvingFrom(ws: Composes, path: string, before: string, cut: Cut,
   const named = cut(stem) ?? wanted
   const carved = { ...named, taken: bodyFor(stem, named.taken) }
   await keepVersion(path, before)
-  const edit = oneEdit(unixLines(before), unixLines(carved.kept))
   const half = {
     from: path,
     was: wordsHash(before),
     to: joinPath(folder, file),
     says: saidBesideLinks(carved.taken),
-    cut: edit ? [edit] : [],
+    cut: [...edits(unixLines(before), unixLines(carved.kept))],
     links: null,
   }
   noted(half)

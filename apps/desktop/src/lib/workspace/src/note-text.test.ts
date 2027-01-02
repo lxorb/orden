@@ -227,7 +227,7 @@ describe('a tag renamed everywhere', () => {
     expect(edits).toEqual(['Typed\n'])
   })
 })
-test('a note written whole goes in as the one span it changed by, a version kept first, and not at all where nothing changed', async () => {
+test('a note written whole goes in as the words it changed, a version kept first, and not at all where nothing changed', async () => {
   const { ws, edits } = space({ [A]: 'the plan for monday' }, A)
   await writeNoteText(ws, A, 'the plan for monday', 'the plan for monday')
   expect(sent).toEqual([])
@@ -237,7 +237,7 @@ test('a note written whole goes in as the one span it changed by, a version kept
     { command: 'snapshot_note', path: A, content: 'the plan for monday' },
     { command: 'write_note', path: A, content: 'the plan for tuesday' },
   ])
-  expect(ws.undone.stack).toMatchObject([{ notes: [{ edits: [{ from: 13, to: 17, insert: 'mon' }] }] }])
+  expect(ws.undone.stack).toMatchObject([{ notes: [{ edits: [{ from: 13, to: 20, insert: 'monday' }] }] }])
 })
 function openNote(path: string, words: string) {
   return new NoteDoc(
@@ -300,7 +300,7 @@ describe('a replacement while the reader types', () => {
             path: NOTE,
             content: 'Re: the plan for monday',
             after: 'Re: the plan for tuesday',
-            edits: [{ from: 17, to: 21, insert: 'mon' }],
+            edits: [{ from: 17, to: 24, insert: 'monday' }],
           },
         ],
       },

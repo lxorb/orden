@@ -78,12 +78,12 @@ export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, f
       const settled = (now: string) => settleShortcuts(target, now, words(readWebFile(target, now)?.own ?? null), true)
       const wrote = await asked(() => changeText(ws, target, settled))
       if (!wrote || wrote.kind === 'left') return null
-      tab.note.replace(wrote.after, false)
+      tab.note.took(wrote.after)
       return target
     }
     const text = words(await ownFor(tab, url))
     const at = await asked(() => writeNewNote(target, text))
-    if (at !== null) tab.note.replace(text, false)
+    if (at !== null) tab.note.took(text)
     return at
   })
 }

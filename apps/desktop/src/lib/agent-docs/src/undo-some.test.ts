@@ -138,7 +138,7 @@ test.each(['open', 'closed'])(
     const agent = anAgent()
     await swap(desk, agent, 'one', 'ten\nand more')
     disk.set('/space/a.md', '# A and B\n\nten\nand more\n\nend, or not')
-    panes['a.md']?.note.readFromDisk('# A and B\n\nten\nand more\n\nend, or not')
+    panes['a.md']?.note.took('# A and B\n\nten\nand more\n\nend, or not')
     await undoAgent(desk, agent, A)
     expect(await desk.noteText('/space/a.md')).toBe('# A and B\n\none\n\nend, or not')
   },

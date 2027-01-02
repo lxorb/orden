@@ -300,7 +300,7 @@ test('an older file put back while the canvas is in no pane is what it shows whe
   const older = note.text
   lay(store, 'ab')
   store.gone()
-  note.readFromDisk(older)
+  note.took(older)
   const again = new CanvasStore(tab)
   expect([laid(again), note.text, note.dirty]).toEqual(['a', older, false])
   again.gone()

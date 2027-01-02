@@ -102,7 +102,7 @@ test('a table drawn anew while typing gives the cell its focus back without scro
   const { view, cell } = typing(shared)
   type(cell)
   const from = focused.length
-  shared.replace(shared.text.toString().replace('# Gym', '# Gym!').replace('end', 'end!'))
+  shared.edit([{ from: 0, to: shared.text.length, insert: shared.text.toString().replace('# Gym', '# Gym!') }])
   await vi.waitFor(() => expect(document.activeElement?.textContent).toBe('monx'))
   expect(view.dom.contains(cell)).toBe(false)
   expect(focused.slice(from)).toEqual([{ preventScroll: true }])

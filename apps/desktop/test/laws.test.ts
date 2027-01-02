@@ -185,6 +185,12 @@ const ONLY_IN: Law[] = [
     wrong: ["import { foldEffect } from '@codemirror/language'"],
   },
   {
+    law: 'whoever has only the new text hands it over whole, to became in shared.ts; exact changes come from a room, from the tracked edits of the AI and from changeText',
+    pattern: /\.arrived\(\[|\b(?:live|note)\.arrived\((?!path)/,
+    wrong: ['live.arrived([change])'],
+    only: ['lib/collab-rooms/src/bind.ts'],
+  },
+  {
     law: 'a layer stands on a rung of the stylesheet ladder, not where a script puts it',
     pattern: /\.zIndex\b|style:z-index|style="[^"]*z-index/,
     wrong: ["box.style.zIndex = '9'", '<p style:z-index={9}>', '<p style="top: 0; z-index: 9">'],

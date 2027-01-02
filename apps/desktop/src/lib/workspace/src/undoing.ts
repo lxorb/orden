@@ -1,4 +1,4 @@
-import { oneEdit } from '@orden/markdown/edits'
+import { edits as editsBetween } from '@orden/rooms/diff'
 import { mergedOn } from '@orden/sync-core'
 import {
   andAbove,
@@ -392,8 +392,8 @@ export function undoOf(changes: readonly Rewrote[]): Replaced {
     else notes.push({ path: one.path, content: one.before, after: one.after })
   }
   const edits = notes.flatMap((note) => {
-    const edit = oneEdit(note.after, note.content)
-    return edit ? [{ ...note, edits: [edit] }] : []
+    const edits = [...editsBetween(note.after, note.content)]
+    return edits.length ? [{ ...note, edits }] : []
   })
   return { kind: 'replace', notes: edits }
 }

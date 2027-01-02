@@ -1,4 +1,3 @@
-import { fold } from '@orden/rooms/fold'
 import { isPlaneTarget } from '@orden/markdown/links'
 import { bothRewrote, mergedOn } from '@orden/sync-core'
 import { ChangedSince, type Read, type Was, wasOf } from '@orden/contracts'
@@ -261,17 +260,7 @@ export class Across {
       if (cards) return cards(base ?? '', mine, disk, mergedOn) ?? mine
       return base === null || kept ? mine : mergedOn(base, mine, disk)
     }
-    this.into(note, mine, mine === base ? disk : both())
-    note.onDisk = disk
-  }
-  private into(note: NoteDoc, mine: string, words: string) {
-    if (words === mine) return
-    try {
-      note.took(fold(mine, words))
-    } catch (error) {
-      log('error', `across: ${note.path ?? 'a draft'} took the whole words - ${String(error)}`)
-      note.tookWhole(words)
-    }
+    note.took(mine === base ? disk : both(), disk)
   }
   private async fromDisk(note: NoteDoc, path: string) {
     await oneWriteAt(path, async (turn) => {
@@ -298,7 +287,7 @@ export class Across {
     if (by && 'hands' in by && note.text !== note.onDisk) return
     const joined = by && 'landing' in by ? by : null
     if (!joined && !note.dirty && (note.onDisk === null || !asText(note)) && !note.goingDown.includes(disk)) {
-      note.readFromDisk(disk)
+      note.took(disk)
       return
     }
     try {

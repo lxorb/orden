@@ -12,7 +12,7 @@ import {
   syncStep1,
   syncUpdate,
 } from '@orden/rooms'
-import { fold } from '@orden/rooms/fold'
+import { oneEdit } from '@orden/markdown/edits'
 import {
   ackFrame,
   BEAT,
@@ -1002,7 +1002,7 @@ export class NoteRoom implements DurableObject {
   }
 }
 function inside(from: string, to: string): boolean {
-  const change = fold(from, to)
+  const change = oneEdit(from, to)
   return !change || change.from === change.to
 }
 interface AwarenessChange {

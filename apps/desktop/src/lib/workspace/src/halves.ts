@@ -1,4 +1,4 @@
-import { oneEdit } from '@orden/markdown/edits'
+import { edits } from '@orden/rooms/diff'
 import type { Edit } from '@orden/scan/search/replace'
 import {
   inTurn,
@@ -57,8 +57,7 @@ function halfIn(saved: unknown): Half | null {
 const LINK = /\[\[[^\]\n]*\]\]|\]\([^)\n]*\)/g
 export const saidBesideLinks = (text: string) => wordsHash(text.replace(LINK, '[]'))
 export function turnBack({ path, before, after }: Rewrote): Turn {
-  const edit = oneEdit(unixLines(after), unixLines(before))
-  return { path, was: wordsHash(after), edits: edit ? [edit] : [] }
+  return { path, was: wordsHash(after), edits: [...edits(unixLines(after), unixLines(before))] }
 }
 const halves = new Kept('orden:composing', (saved) => readEach(saved, halfIn))
 export const noted = (half: Half) => halves.change((all) => ({ ...all, [half.from]: half }))

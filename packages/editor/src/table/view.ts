@@ -11,7 +11,7 @@ import {
 } from '@codemirror/state'
 import { closeHoverTooltips, type Command, type EditorView, hasHoverTooltips, runScopeHandlers } from '@codemirror/view'
 import { barsEscaped, cellBars, cellsOf } from '@orden/markdown/table-row'
-import { fold } from '@orden/rooms/fold'
+import { oneEdit } from '@orden/markdown/edits'
 import { type LinkParts, linkPartsAt } from '../link-edit'
 import { MAC, modifier } from '../links'
 import { followFootnote, footnoteRef } from '../live-preview/footnotes'
@@ -1339,7 +1339,7 @@ const PARTS = [
 ]
 const unpadded = (text = '') => text.replace(/\s+/g, ' ').replace(/-+/g, '-').trim()
 function tableChanges(from: number, before: string, after: string, [split, ...finer] = PARTS): ChangeSpec[] {
-  const edit = fold(before, after)
+  const edit = oneEdit(before, after)
   if (!edit) return []
   if (!split) return [{ from: from + edit.from, to: from + edit.to, insert: edit.insert }]
   const old = split(before)

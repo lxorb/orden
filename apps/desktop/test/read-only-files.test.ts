@@ -128,7 +128,7 @@ describe('an open note in a space shared to be read', () => {
       'writes what arrived after the words on disk were taken in',
       (note) => {
         arrives(note, ' for May')
-        note.tookWhole('# Plan for June')
+        note.took('# Plan for June', note.onDisk ?? '')
         arrives(note, '!')
       },
       '# Plan for June!',
@@ -138,7 +138,7 @@ describe('an open note in a space shared to be read', () => {
     [
       'writes no word of the person’s, nor what arrived beside it, and keeps both',
       (note) => {
-        note.replace('# Plan, mine', true)
+        note.replace('# Plan, mine')
         arrives(note, ' and theirs')
       },
       '# Plan',
@@ -189,22 +189,22 @@ describe('an open note in a space shared to be read', () => {
           arrives(note, ` A${String(n)}`)
           allowed.push(`${theirs()} A${String(n)}`)
         },
-        typed: (n) => note.replace(`MINE${String(n)} ${note.text}`, true),
-        typedBack: () => note.replace(note.text.replace(/ A\d+|MINE\d+ /, ''), true),
+        typed: (n) => note.replace(`MINE${String(n)} ${note.text}`),
+        typedBack: () => note.replace(note.text.replace(/ A\d+|MINE\d+ /, '')),
         byTool(n) {
           const words = `MINE${String(n)} `
           note.edited([{ from: 0, to: 0, insert: words }], words + note.text)
           void workspace.saveNow(note, path)
         },
-        tookWhole() {
+        tookMerged() {
           files.set(path, theirs())
           const [base, mine] = [note.onDisk ?? '', note.text]
-          note.tookWhole(mine === base ? theirs() : mergedOn(base, mine, theirs()))
+          note.took(mine === base ? theirs() : mergedOn(base, mine, theirs()), base)
         },
         readAgain() {
           if (note.dirty) return
           files.set(path, theirs())
-          note.readFromDisk(theirs())
+          note.took(theirs())
         },
         caught: () => caught.push(note.text),
         lateSave: () => late(note, path, caught[next(caught.length || 1)] ?? note.text),

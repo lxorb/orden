@@ -170,7 +170,7 @@ export class ImportRun {
     this.path = path
     this.name = name
     this.enter('done')
-    this.tab?.note.replace(keptText(this.kept()), false)
+    this.tab?.note.took(keptText(this.kept()))
   }
   private open() {
     this.tab = workspace.openUnsaved('import', keptText(this.kept()), tabName('reading', 0, 0))

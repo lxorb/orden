@@ -1,6 +1,5 @@
 import type { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
-import { fold } from '@orden/rooms/fold'
 import { mergedOn, textops } from '@orden/sync-core'
 import * as Y from 'yjs'
 import type { Unsent } from '../../documents/src/api'
@@ -48,8 +47,7 @@ export class LentWords extends LentDoc {
     const mine = this.note.roomWords.toString()
     const theirs = text.toJSON()
     const both = mergedOn(base, mine, theirs)
-    const here = fold(mine, both)
-    if (here) this.note.arrived([here])
+    this.note.became(both, 'there')
     textops(text, theirs, both, HERE)
     this.unbind = bind(this.note, text)
   }

@@ -1,5 +1,4 @@
-import { alike } from '@orden/rooms/diff'
-import { tokens } from '@orden/rooms/words'
+import { alike, tokens } from '@orden/rooms/diff'
 
 interface Word {
   readonly text: string

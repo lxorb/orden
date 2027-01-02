@@ -1,6 +1,6 @@
+import { oneEdit } from '@orden/markdown/edits'
 import * as Y from 'yjs'
 import { oneMark } from './boxes'
-import { fold } from './fold'
 import { diedIn, oneMatter } from './matter'
 import { buriedOf, planeOf } from './plane'
 
@@ -104,7 +104,7 @@ function write(text: Y.Text, now: string, letters: readonly Letter[]) {
   const known = letters.filter((one) => one.known)
   const dead = there.length === known.length && known.every((one, at) => !one.said || one.said === there.charAt(at))
   if (!dead && there !== joined(known)) {
-    const change = fold(there, now)
+    const change = oneEdit(there, now)
     if (change) text.insert(change.from, change.insert)
     return
   }

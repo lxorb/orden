@@ -139,7 +139,7 @@ describe('a note bound to a room', () => {
     const plan = 'The plan is good\n\nBuy milk and bread\n'
     const one = Device.opening(plan)
     const two = Device.joining(one)
-    one.note.replace(plan.replace('plan', 'big plan').replace('bread', 'brown bread'))
+    one.note.became(plan.replace('plan', 'big plan').replace('bread', 'brown bread'), 'here')
     two.cut(plan.indexOf('milk'), plan.indexOf('bread'))
     two.type(plan.indexOf('good'), 'very ')
     exchange(one, two)

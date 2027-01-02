@@ -35,7 +35,7 @@ afterEach(() => {
 const tab = (doc = '') => ({
   doc,
   note: {
-    replace: (text: string) => {
+    took: (text: string) => {
       written = text
     },
   },

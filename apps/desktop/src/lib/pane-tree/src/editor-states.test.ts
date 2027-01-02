@@ -16,7 +16,7 @@ function parked(text: string) {
 test('an editor put away hears every change made to its note, and comes back where its caret was', () => {
   const { tab, kept, view } = parked('one two')
   expect(documentOf(view)).toBeNull()
-  tab.note.live.replace('one two three')
+  tab.note.live.became('one two three', 'here')
   const again = kept.resume(tab, document.body)!
   expect(again.state.doc.toString()).toBe('one two three')
   expect(again.state.selection.main.head).toBe(3)

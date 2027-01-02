@@ -39,9 +39,8 @@ function world(clock: number, clients: readonly [number, number]) {
   const arrives = (text: string) => {
     if (note.dirty) {
       const [mine, base] = [note.text, note.onDisk ?? '']
-      note.tookWhole(mine === base ? text : (mergeCanvasFiles(base, mine, text, mergedOn) ?? mine))
-      note.onDisk = text
-    } else note.readFromDisk(text)
+      note.took(mine === base ? text : (mergeCanvasFiles(base, mine, text, mergedOn) ?? mine), text)
+    } else note.took(text)
     store.plane.follow()
     save()
   }

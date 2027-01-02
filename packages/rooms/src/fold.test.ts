@@ -1,13 +1,13 @@
 import { describe, expect, test } from 'vitest'
 import * as Y from 'yjs'
-import { fold } from './fold'
+import { oneEdit } from '@orden/markdown/edits'
 import { TEXT } from './wire'
 
 function applied(held: string, mine: string): string {
   const doc = new Y.Doc()
   const text = doc.getText(TEXT)
   text.insert(0, held)
-  const change = fold(held, mine)
+  const change = oneEdit(held, mine)
   if (change) {
     doc.transact(() => {
       if (change.to > change.from) text.delete(change.from, change.to - change.from)
@@ -36,31 +36,31 @@ function halves(text: string): boolean {
 }
 describe('folding a text written while away', () => {
   test('has nothing to do when the two agree', () => {
-    expect(fold('one two', 'one two')).toBeNull()
+    expect(oneEdit('one two', 'one two')).toBeNull()
   })
   test('names only the middle that differs', () => {
-    expect(fold('# Note\nalpha\nend\n', '# Note\nbeta\nend\n')).toEqual({
+    expect(oneEdit('# Note\nalpha\nend\n', '# Note\nbeta\nend\n')).toEqual({
       from: 7,
       to: 11,
       insert: 'bet',
     })
   })
   test('names an insertion at the end', () => {
-    expect(fold('one\n', 'one\ntwo\n')).toEqual({ from: 4, to: 4, insert: 'two\n' })
+    expect(oneEdit('one\n', 'one\ntwo\n')).toEqual({ from: 4, to: 4, insert: 'two\n' })
   })
   test('names an insertion at the start', () => {
-    expect(fold('two\n', 'one\ntwo\n')).toEqual({ from: 0, to: 0, insert: 'one\n' })
+    expect(oneEdit('two\n', 'one\ntwo\n')).toEqual({ from: 0, to: 0, insert: 'one\n' })
   })
   test('names a deletion', () => {
-    expect(fold('one\ntwo\n', 'one\n')).toEqual({ from: 4, to: 8, insert: '' })
+    expect(oneEdit('one\ntwo\n', 'one\n')).toEqual({ from: 4, to: 8, insert: '' })
   })
   test('never cuts a character in half', () => {
-    const change = fold('a👍b', 'a👎b')
+    const change = oneEdit('a👍b', 'a👎b')
     expect(change).not.toBeNull()
     expect(applied('a👍b', 'a👎b')).toBe('a👎b')
   })
   test('never cuts one in half at the back of the change either', () => {
-    expect(fold('a👍', 'b👍')).toEqual({ from: 0, to: 1, insert: 'b' })
+    expect(oneEdit('a👍', 'b👍')).toEqual({ from: 0, to: 1, insert: 'b' })
   })
   test('names a change whose ends are both whole characters', () => {
     const pairs: [string, string][] = [
@@ -72,7 +72,7 @@ describe('folding a text written while away', () => {
       ['👍👎', '👍a👎'],
     ]
     for (const [held, mine] of pairs) {
-      const change = fold(held, mine)
+      const change = oneEdit(held, mine)
       expect(change, `${held} -> ${mine}`).not.toBeNull()
       if (!change) continue
       const said = `${held} -> ${mine}`

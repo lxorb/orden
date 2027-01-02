@@ -1,9 +1,8 @@
 import { metMatter } from '@orden/markdown/matter-met'
-import { akin, alike, lettersIn, linesOf, type Pair, paired } from '@orden/rooms/diff'
+import { akin, alike, lettersIn, linesOf, type Pair, paired, tokens } from '@orden/rooms/diff'
 import { holds, nothingLost, type Passage, type Piece, type Pieces, type Texts, type Units } from './both-stand'
 import { HELD_WHOLE } from './merge3'
 import { withTables } from './tables'
-import { tokens } from '@orden/rooms/words'
 
 type Placed = Piece & { part: number; zone: number; first: boolean; of: Pieces }
 interface Read {

@@ -1,3 +1,4 @@
+import { oneEdit } from '@orden/markdown/edits'
 import {
   type Canvas,
   type CanvasEdge,
@@ -25,7 +26,6 @@ import {
   type Said,
   saidIn,
 } from './on-page'
-import { fold } from './fold'
 import { textops } from './textops'
 
 const PLANE = 'canvas'
@@ -117,7 +117,7 @@ const moves = (held: Said, place: ReturnType<typeof placeWritten>): boolean =>
   })
 function typed(text: Y.Text, words: string) {
   const held = text.toJSON()
-  const change = fold(held, words)
+  const change = oneEdit(held, words)
   if (!change) return
   const { from, to, insert } = change
   if (from === to) text.insert(from, insert)

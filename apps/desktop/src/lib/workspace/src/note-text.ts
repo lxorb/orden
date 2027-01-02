@@ -2,7 +2,7 @@ import { keptAway } from '../../away/src/api'
 import { canWriteAt, canWriteWordsAt } from '../../sharing/src/api'
 import { type Cause, SomeUnwritten } from '@orden/contracts'
 import { todayOf } from '@orden/markdown/days'
-import { oneEdit } from '@orden/markdown/edits'
+import { edits } from '@orden/rooms/diff'
 import { rowsOf } from '@orden/markdown/links'
 import { isTagName } from '@orden/markdown/tags'
 import { taskAt } from '@orden/markdown/tasks'
@@ -59,9 +59,8 @@ export async function toggleTaskAt(ws: HoldsNotes, path: string, asked: number, 
   return (await replaceInNotes(ws, [{ path, make }])) > 0
 }
 export async function writeNoteText(ws: HoldsNotes, path: string, before: string, after: string): Promise<boolean> {
-  const edit = oneEdit(before, after)
-  if (!edit) return true
-  return (await replaceInNotes(ws, [changeOf(path, before, [edit])], { anyFile: true })) > 0
+  if (before === after) return true
+  return (await replaceInNotes(ws, [changeOf(path, before, [...edits(before, after)])], { anyFile: true })) > 0
 }
 type Undone = Extract<FileAction, { kind: 'replace' }>['notes'][number]
 export interface Keeping {

@@ -15,7 +15,7 @@ interface TimeTabSeen {
 }
 export interface TimeTabHeld {
   readonly doc: string
-  readonly note: { replace(text: string, undoable: boolean): void }
+  readonly note: { took(text: string): void }
 }
 export type TimeRange =
   | { readonly kind: 'day' | 'week' | 'month' | 'year'; readonly at: string | null }

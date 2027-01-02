@@ -64,7 +64,7 @@ describe('a tab waiting for a place', () => {
   test('a plane has something worth keeping once anything was drawn on it', () => {
     const plane = doc('{}', { kind: 'canvas' })
     expect(hasWords(plane)).toBe(false)
-    plane.replace('{"nodes":[{"id":"a"}]}', true)
+    plane.replace('{"nodes":[{"id":"a"}]}')
     expect(hasWords(plane)).toBe(true)
   })
 })

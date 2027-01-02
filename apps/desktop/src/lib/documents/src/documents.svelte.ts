@@ -2,7 +2,7 @@ import { type Cause, unixLines } from '@orden/contracts'
 import { inWords, type InWords, SharedDoc, type Spot, type Text } from '@orden/editor'
 import type { Camera } from '../../camera/src/api'
 import { identifier, draftName, newShare, type RootId, shownName, TITLE_CHARS, samePath } from '../../platform/src/api'
-import { oneEdit } from '@orden/markdown/edits'
+import { edits as editsBetween } from '@orden/rooms/diff'
 import { applied, type Edit, flatEdits } from '@orden/scan/search/replace'
 import { type TabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 
@@ -14,8 +14,7 @@ export function inEditorCount(before: string, edits: readonly Edit[]): { words: 
   if (before.includes('\r') || !edits.some((one) => one.insert.includes('\r'))) {
     return flatEdits(before, edits)
   }
-  const one = oneEdit(before, unixLines(applied(before, edits)))
-  return { words: before, edits: one ? [one] : [] }
+  return { words: before, edits: [...editsBetween(before, unixLines(applied(before, edits)))] }
 }
 export type Unsent = { read: string } | { update: string; kept: string }
 export interface Lent {
@@ -140,11 +139,9 @@ export class NoteDoc {
     if (!this.quiet) this.changed(this)
     this.onWords?.()
   }
-  private put(words: string, recorded: boolean, edits?: readonly Edit[]) {
-    if (this.live) {
-      if (!this.live.replace(words, recorded, edits) || edits) return
-      this.said = { at: this.revision, of: this.live.text, words }
-    } else if (words !== this.said.words) {
+  private put(words: string, by: 'here' | 'there') {
+    if (this.live) this.live.became(words, by)
+    else if (words !== this.said.words) {
       this.said = { ...this.said, words }
       this.turned(false)
     }
@@ -232,18 +229,9 @@ export class NoteDoc {
       this.quiet = false
     }
   }
-  replace(written: string, edit = true) {
-    const text = unixLines(written)
-    if (edit) this.put(text, true)
-    else this.quietly(() => this.put(text, false))
+  replace(text: string) {
+    this.put(unixLines(text), 'here')
     this.show()
-    if (edit) return
-    this.onDisk = text
-    this.landedAt(this.revision)
-    if (this.before !== null) this.before = written
-  }
-  readFromDisk(text: string) {
-    this.replace(text, false)
   }
   edited(
     changes: readonly { from: number; to: number; insert: string }[],
@@ -258,28 +246,30 @@ export class NoteDoc {
     return this.before?.includes('\r') && unixLines(this.before) === this.text ? this.before : this.text
   }
   private applyLive(changes: readonly Edit[], text: string, wrote: string | undefined, undoable: boolean) {
-    this.quietly(() => this.put(unixLines(text), undoable, changes))
+    this.quietly(() => {
+      if (!this.live) this.put(unixLines(text), 'here')
+      else if (changes.length) this.live.edit(changes, undefined, undoable)
+    })
     this.show()
     if (this.before !== null) this.before = text
     if (wrote === undefined) return
     this.onDisk = wrote
     if (this.text === this.onDisk) this.landedAt(this.revision)
   }
-  took(change: { from: number; to: number; insert: string } | null) {
-    if (change)
-      this.takeIn(() => (this.live ? this.live.arrived([change]) : this.put(applied(this.text, [change]), false)))
-  }
-  tookWhole(to: string) {
-    this.takeIn(() => this.put(unixLines(to), false))
-  }
-  private takeIn(change: () => void) {
+  took(text: string, onDisk = text) {
     this.takingIn = true
     try {
-      this.quietly(change)
+      this.quietly(() => this.put(unixLines(text), 'there'))
     } finally {
       this.takingIn = false
     }
     this.show()
+    this.onDisk = onDisk
+    if (this.text !== this.onDisk) this.unlanded()
+    else {
+      this.landedAt(this.revision)
+      if (this.before !== null) this.before = onDisk
+    }
   }
   written(path: string, name: string, revision: number): Cause | null | undefined {
     this.before = null

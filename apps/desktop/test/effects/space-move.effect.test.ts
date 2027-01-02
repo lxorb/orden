@@ -50,7 +50,7 @@ const blank = (words: string) => {
   workspace.openBlank()
   const draft = workspace.tabs.at(-1)
   if (!draft) throw new Error('no draft')
-  draft.note.live!.replace(words)
+  draft.note.live!.became(words, 'here')
   return draft
 }
 const files = () => {
@@ -154,7 +154,7 @@ describe('what is never lost', () => {
   test('words typed a moment before the move are in the file where it went', async () => {
     await workspace.openEntry(PLAN)
     const plan = tabAt(PLAN)
-    plan.note.live!.replace('# Plan\n\nfresh words')
+    plan.note.live!.became('# Plan\n\nfresh words', 'here')
     await moveToSpace([plan.id], 'home')
     await workspace.writeNow()
     expect(files().get('/spaces/Home/Plan.md')).toBe('# Plan\n\nfresh words')

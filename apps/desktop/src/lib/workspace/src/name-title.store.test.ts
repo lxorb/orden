@@ -54,7 +54,7 @@ describe('a note is named only by its path, and its words never rename it', () =
   test('a heading typed in the text, the same as the name or not, leaves the name alone', async () => {
     await fresh({ '/s/Plan.md': '# Plan\n\nWords\n' })
     const note = await opened('/s/Plan.md')
-    note.live!.replace('# Road\n\nWords\n')
+    note.live!.became('# Road\n\nWords\n', 'here')
     const tab = workspace.tabs.find((one) => one.note === note)
     workspace.close(tab?.id ?? '')
     await settled()

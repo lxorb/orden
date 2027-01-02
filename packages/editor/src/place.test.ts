@@ -404,7 +404,7 @@ describe('Any command on any line of any block', () => {
         const caret = start + ((at + nth) % 3 ? line.length : (/^[ >]*/.exec(line)?.[0].length ?? 0))
         start += line.length + 1
         if (!DEEP_NOTES.has(note) && (at + nth + AT_ANY_LINE.indexOf(name)) % LINES_BETWEEN) return
-        documentOf(view)?.replace(note)
+        documentOf(view)?.became(note, 'here')
         view.dispatch({ selection: EditorSelection.cursor(caret), userEvent: 'select' })
         const before = read(view)
         const span = /turn|block-|duplicate/.test(name) ? blockAt(view.state, caret) : null

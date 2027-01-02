@@ -484,22 +484,20 @@ describe('a merge that throws does not stop the saving', () => {
   test('what is typed after a change the rope refused is still heard', () => {
     const { a } = twoWindows()
     const note = a.open(BASE)
-    const refusing = [vi.spyOn(note.live!, 'replace'), vi.spyOn(note.live!, 'arrived')]
+    const refusing = [vi.spyOn(note.live!, 'edit'), vi.spyOn(note.live!, 'arrived')]
     for (const one of refusing) one.mockImplementation(no)
     expect(() => note.edited([{ from: 0, to: 0, insert: 'x' }], `x${BASE}`)).toThrow()
-    expect(() => note.took({ from: 0, to: 0, insert: 'x' })).toThrow()
+    expect(() => note.took(`x${BASE}`)).toThrow()
     for (const one of refusing) one.mockRestore()
     a.type(note, 'typed')
     expect([note.dirty, note.holdsOwn, a.edited]).toEqual([true, true, [note]])
   })
-  test('the words still come in, those typed here stay, and the version the first write keeps is as it was', async () => {
+  test('words from disk come in, those typed here stay, and the version the first write keeps is as it was', async () => {
     const { disk, a } = twoWindows()
     const note = a.open(BASE)
     a.type(note, 'TOP ', 0)
     disk.set(PATH, `${BASE}FROM-B `)
-    const refusing = vi.spyOn(note.live!, 'arrived').mockImplementation(no)
     await a.save(note)
-    refusing.mockRestore()
     expect([disk.get(PATH), note.dirty, note.firstVersion]).toEqual([`TOP ${BASE}FROM-B `, false, BASE])
   })
   test('where nothing will take them, the write says so rather than saying nothing', async () => {
@@ -508,12 +506,11 @@ describe('a merge that throws does not stop the saving', () => {
     await a.across.heardSoFar()
     a.type(note, 'TOP ', 0)
     disk.set(PATH, `${BASE}FROM-B `)
-    const refusing = [vi.spyOn(note.live!, 'arrived'), vi.spyOn(note.live!, 'replace')]
-    for (const one of refusing) one.mockImplementation(no)
+    const refusing = vi.spyOn(note.live!, 'arrived').mockImplementation(no)
     await expect(a.save(note)).rejects.toThrow()
     await a.across.wroteHere(PATH)
     expect([note.text, note.dirty, a.owed]).toEqual([`TOP ${BASE}`, true, [note]])
-    for (const one of refusing) one.mockRestore()
+    refusing.mockRestore()
     await a.save(note)
     expect(disk.get(PATH)).toBe(`TOP ${BASE}FROM-B `)
   })
@@ -527,13 +524,9 @@ describe('a merge that throws does not stop the saving', () => {
       if (one) arrived([{ ...one, insert: one.insert.slice(0, 3) }])
       throw new RangeError('Invalid change range')
     })
-    const replacing = vi.spyOn(note.live!, 'replace').mockImplementation(() => {
-      throw new RangeError('no')
-    })
     disk.set(PATH, `${BASE}FROM-B `)
     await a.across.wroteHere(PATH)
     halfway.mockRestore()
-    replacing.mockRestore()
     expect(note.text).toBe(`${BASE}FRO`)
     expect(note.dirty).toBe(true)
     expect(a.owed).toEqual([note])

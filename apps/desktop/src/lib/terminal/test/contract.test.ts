@@ -109,7 +109,7 @@ function tabIn(page: Page, key: string, folder = '/home/me'): Tab {
   const note = {
     text: page.api.writeSpec({ shell: 'bash', folder, key, name: null }),
     home: null,
-    replace(text: string) {
+    took(text: string) {
       this.text = text
     },
   }
@@ -227,7 +227,7 @@ describe('a terminal tab runs one shell, kept by a holder under the tab key', ()
   test('a tab whose file names a folder and no shell starts the chosen shell there, at the first try', async () => {
     const page = await pageOf('main')
     const tab = tabIn(page, 'no-shell')
-    tab.note.replace('{"folder":"/srv"}')
+    tab.note.took('{"folder":"/srv"}')
     await page.act(() => session(page, tab).attach(document.body.appendChild(document.createElement('div')), true))
     await vi.waitFor(() => expect(page.api.shellRunning(tab.id)).toBe(true))
     expect(holder.asked('pty_spawn')).toMatchObject([{ shell: 'bash', folder: '/srv' }])
@@ -600,7 +600,7 @@ describe('a host with a command of its own runs that command as its session', ()
     const about = { pi: { command: 'tmux new -A -s dira' } }
     holder.hosts = { config: [{ id: 'pi', also: [] }], kept: { own: [], about, order: [], groups: [] }, file: null }
     const tab = tabIn(page, 'command-1')
-    tab.note.replace(page.api.writeSpec({ shell: 'ssh:pi', folder: null, key: 'command-1', name: null }))
+    tab.note.took(page.api.writeSpec({ shell: 'ssh:pi', folder: null, key: 'command-1', name: null }))
     const place = document.createElement('div')
     document.body.append(place)
     await page.act(() => page.sessions.sessionOf(tab).attach(place, true))

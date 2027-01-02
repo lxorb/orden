@@ -1,5 +1,6 @@
 import { type Cause, ChangedSince, type Saved, unawaited, wasOf } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
+import { edits as editsBetween } from '@orden/rooms/diff'
 import { applied, appliedToFile, type Edit, reverse } from '@orden/scan/search/replace'
 import { inEditorCount, type NoteDoc, unixLines, wroteHere } from '../../documents/src/api'
 import { links } from '../../link-index/src/api'
@@ -98,15 +99,12 @@ export const unwritten = (error: unknown): Changed => {
 }
 export const turned =
   (before: string, after: string): Make =>
-  (_now, past) => {
-    const edit = oneEdit(unixLines(before), unixLines(after))
-    return past(unixLines(before), edit ? [edit] : [])
-  }
+  (_now, past) =>
+    past(unixLines(before), editsBetween(unixLines(before), unixLines(after)))
 function madeOf(now: string | null, make: Make, since?: (before: string) => Since | null) {
   const said = now === null ? null : make(now, (before, edits) => carriedPast(now, before, edits, since))
-  const one = typeof said === 'string' && now !== null ? oneEdit(now, unixLines(said)) : null
-  const edits = typeof said === 'string' ? (one ? [one] : []) : (said ?? [])
   const before = now ?? ''
+  const edits = typeof said === 'string' ? editsBetween(before, unixLines(said)) : (said ?? [])
   const kind: Changed['kind'] = said === null ? 'left' : 'written'
   return { kind, edits, before, after: applied(before, edits), back: reverse(before, edits), why: '' }
 }

@@ -106,7 +106,7 @@ test('typed words stay when a sync changes the note around the table and another
   const view = sharedTable(shared)
   typed(cellAt(view, 1, 1), 'Bob')
   const now = shared.text.toString()
-  shared.replace(now.replace('intro', 'i').replace('| Column 2 |', '| Column 9 |').replace('end', 'end!'))
+  shared.became(now.replace('intro', 'i').replace('| Column 2 |', '| Column 9 |').replace('end', 'end!'), 'here')
   flushTableEdits()
   expect(shared.text.toString()).toContain('Bob')
   expect(shared.text.toString()).toContain('Column 9')

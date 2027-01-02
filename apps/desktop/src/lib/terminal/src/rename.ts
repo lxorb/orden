@@ -25,7 +25,7 @@ export async function renameTerminal(tab: Tab, typed: string): Promise<void> {
   const called = name ?? (await shellCalled(before.via ?? before.shell))
   const spec = readSpec(tab.doc) ?? before
   tab.name = called
-  tab.note.replace(writeSpec({ ...spec, name }), false)
+  tab.note.took(writeSpec({ ...spec, name }))
   workspace.scheduleSession()
   if (spec.key) await invoke('pty_name', { key: spec.key, name: name ?? '' }).catch(quietly)
 }

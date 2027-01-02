@@ -61,7 +61,7 @@ test('words an AI wrote are told with its name wherever they land, and the reade
 })
 test('words from a file or from the room tell nothing, and a listener that stopped hears no more', () => {
   const { note, view, heard } = shown(7)
-  note.replace('# Other\n\nwords')
+  note.became('# Other\n\nwords', 'here')
   note.arrived([{ from: 0, to: 0, insert: 'x' }])
   const other: Caret[] = []
   const stop = note.caret((caret) => other.push(caret))

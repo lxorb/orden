@@ -315,7 +315,7 @@ class Session implements Fronted, Taker {
     )
   }
   respec(spec: Spec) {
-    this.tab.note.replace(writeSpec(spec), false)
+    this.tab.note.took(writeSpec(spec))
     workspace.scheduleSession()
   }
   private answered(key?: string) {

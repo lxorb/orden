@@ -153,7 +153,7 @@ function open(path: string | null, { text = '# a', kind = 'note' }: Starting = {
     return second
   }
   const type = (words: string) => {
-    note.live!.replace(words, true)
+    note.live!.became(words, 'here')
   }
   return { saving, note, tab, ws, deleted, closed, beside, type, came }
 }
@@ -708,7 +708,7 @@ describe('what saving keeps of a note', () => {
     it.type('# a typed')
     const other = it.beside(`${SPACE}/b.md`)
     for (let second = 0; second < 4 * TURN_HUNG_AFTER; second += 5000) {
-      other.live!.replace(`# b ${String(second)}`, true)
+      other.live!.became(`# b ${String(second)}`, 'here')
       await elapse(5000)
     }
     expect([written(A).length, it.saving.unwritten, it.saving.trouble]).toEqual([

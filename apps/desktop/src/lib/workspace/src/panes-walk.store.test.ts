@@ -127,7 +127,7 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
       return win.ws.openEntry(file(), { preview: true })
     },
     write() {
-      win.ws.openUnsaved('note', '').note.replace(`draft ${(made += 1)}`, true)
+      win.ws.openUnsaved('note', '').note.replace(`draft ${(made += 1)}`)
     },
     settings: () => win.ws.openSettings(),
     blank: () => win.ws.newTab(pane().id),
@@ -287,7 +287,7 @@ test(
 test('a draft closed in one of its two panes is still that draft when it is reopened two starts later', async () => {
   let { ws } = await firstWindow()
   const { id, note } = ws.openUnsaved('note', '')
-  note.replace('draft', true)
+  note.replace('draft')
   ws.split('row', id)
   ws.close(id)
   for (let start = 0; start < 2; start += 1) {

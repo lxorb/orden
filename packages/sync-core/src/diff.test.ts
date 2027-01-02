@@ -1,7 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { edits } from '@orden/rooms/diff'
-import { tokens } from '@orden/rooms/words'
+import { edits, tokens } from '@orden/rooms/diff'
 import { calls } from '../../../scripts/growth'
 import type { Edit } from './merge3'
 

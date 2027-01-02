@@ -73,7 +73,7 @@ export const desk = {
   },
   tabs: [] as { id: string }[],
   openUnsaved: (kind: string, doc: string, name: string) => {
-    const tab = { id: `tab-${kind}`, kind, doc, name, note: { replace: () => undefined } }
+    const tab = { id: `tab-${kind}`, kind, doc, name, note: { took: () => undefined } }
     desk.tabs = [tab]
     return tab
   },

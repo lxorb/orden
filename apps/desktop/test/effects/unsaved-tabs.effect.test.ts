@@ -56,7 +56,7 @@ const dotOn = (tabId: string) => target.querySelector(`[data-tab="${tabId}"] .or
 test('a new note wears the dot, a new web tab none, and a saved note loses it', async () => {
   workspace.openBlank()
   const note = workspace.active
-  note?.note.live!.replace('# Plan', true)
+  note?.note.live!.became('# Plan', 'here')
   workspace.openWebsite()
   const web = workspace.active
   if (!note || !web) throw new Error('nothing opened')
@@ -71,7 +71,7 @@ test('a press on the dot asks where, and Save writes it there under the name typ
   workspace.openBlank()
   const note = workspace.active
   if (!note) throw new Error('nothing opened')
-  note.note.live!.replace('# Plan\n\nwords', true)
+  note.note.live!.became('# Plan\n\nwords', 'here')
   strip()
   dotOn(note.id)?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
   askPlace(note.id)

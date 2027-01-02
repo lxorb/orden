@@ -1,4 +1,6 @@
 import json
+from typing import Any
+
 import kit
 from editor_kit import Note
 from harness import Drive
@@ -57,6 +59,132 @@ def read_at(page, words: str, after: str) -> None:
     }})()"""
     if not DRIVE.waited(page, f"Math.abs({top}) < 160", f"{words!r} at the top of the reading view after {after}", 8):
         DRIVE.say(f"{words!r} is {page.evaluate(top)} px down")
+TRIP = """# Trip
+
+Intro.
+
+## Alps
+
+high
+
+## Boats
+
+wet
+
+## Caves
+
+deep here
+
+- an item
+  - a child
+
+> [!note]+ Aside
+> its body
+
+## Dunes
+
+dry
+
+## Elks
+
+end"""
+SHUT = ("Boats", "an item", "Aside", "Dunes")
+ROWS = """(at) => [...[...document.querySelectorAll('.cm-content')][at].querySelectorAll('.cm-line')].map((line) =>
+  line.textContent.replace(/[^\\w .]/g, '').trim() + (line.querySelector('.orden-folded') ? '+' : '')).filter(Boolean).join('|')"""
+WRITE = """async (now) => {
+  const ws = window.ordenApp.workspace
+  const { path } = ws.notes.find((one) => one.name.startsWith('Page'))
+  await ws.writeNoteText(path, await ws.noteText(path), now)
+}"""
+ROOM = "(changes) => window.ordenApp.workspace.active.note.live.arrived(changes)"
+CLOSE = "() => { const ws = window.ordenApp.workspace; for (const tab of [...ws.tabs]) ws.close(tab.id) }"
+def rows(text: str, shut: tuple[str, ...] = SHUT) -> str:
+    out, hidden = [], False
+    for line in filter(None, text.split("\n")):
+        words = line.lstrip("#-> ").removeprefix("[!note]+ ")
+        if line.startswith("#"):
+            hidden = words in shut
+        elif hidden or line.startswith(("  ", "> its")):
+            continue
+        out.append(words + "+" * (words in shut))
+    return "|".join(out)
+def stands(page, text: str, after: str, pane: int = 0, shut: tuple[str, ...] = SHUT) -> None:
+    if not DRIVE.waited(page, f"({ROWS})({pane}) === {json.dumps(rows(text, shut))}", f"the folds as they were after {after}", 8):
+        DRIVE.say(f"{page.evaluate(ROWS, pane)!r}, not {rows(text, shut)!r}")
+    at(page, "deep here", after)
+def from_outside(page, press: str) -> tuple[Note, str]:
+    DRIVE.seed(page, "# Elsewhere\n\nwords\n")
+    note = Note(DRIVE, page, TRIP.replace("deep here", "deep here§"))
+    for count, words in enumerate(SHUT, 1):
+        getattr(hinge(page, words), press)()
+        folds(page, count, f"shutting {words!r}")
+    other = page.context.new_page()
+    DRIVE.open(other)
+    DRIVE.ready(other)
+    page.bring_to_front()
+    text = TRIP
+    def ways() -> Any:
+        yield "a write of this app", lambda now, _: page.evaluate(WRITE, now)
+        yield "the same again", lambda now, _: page.evaluate(WRITE, now)
+        yield "words of a room", lambda _, changes: page.evaluate(ROOM, changes)
+        yield "a write of another window", lambda now, _: other.evaluate(WRITE, now)
+        def away(now: str, _: object) -> None:
+            page.evaluate("() => window.ordenApp.workspace.keep(window.ordenApp.workspace.activeTabId)")
+            DRIVE.open_note(page, "Elsewhere")
+            page.evaluate(WRITE, now)
+            DRIVE.open_note(page, "Page")
+        yield "a write while another tab is in front", away
+        def closed(now: str, _: object) -> None:
+            page.evaluate(CLOSE)
+            page.evaluate(WRITE, now)
+            DRIVE.open_note(page, "Page")
+        yield "a write while it is closed", closed
+        def reloaded(now: str, _: object) -> None:
+            page.goto("about:blank")
+            other.evaluate(WRITE, now)
+            DRIVE.open(page)
+            DRIVE.ready(page)
+        yield "a write while the app is not running", reloaded
+    for count, (way, does) in enumerate(ways()):
+        before, changes = text, []
+        for spot, words in (("Intro.", f"More {count}.\n\n"), ("- an item", f"below {count}.\n\n"), ("dry", f"wind {count} "), ("end", f"x{count}\n\n")):
+            place = before.index(spot)
+            changes.append({"from": place, "to": place, "insert": words})
+        for one in reversed(changes):
+            text = text[: one["from"]] + one["insert"] + text[one["to"] :]
+        DRIVE.waited(page, "!window.ordenApp.workspace.active.note.dirty", "the note to be saved", 8)
+        does(text, changes)
+        note.reads(text, way)
+        stands(page, text, way)
+        if way == "the same again":
+            note.keys("Control+z")
+            note.reads(before, "one undo")
+            stands(page, before, "one undo")
+            text = before
+    other.close()
+    return note, text
+@DRIVE.part(**{**kit.DESK, "viewport": {"width": 1280, "height": 2600}})
+def changed_from_outside(page) -> None:
+    note, text = from_outside(page, "click")
+    page.evaluate("() => window.orden.focus()")
+    hand = page.context.new_cdp_session(page)
+    hand.send("Input.imeSetComposition", {"text": "zh", "selectionStart": 2, "selectionEnd": 2})
+    typed = text.replace("Intro.", "While composing.\n\nIntro.")
+    page.evaluate(ROOM, [{"from": text.index("Intro."), "to": text.index("Intro."), "insert": "While composing.\n\n"}])
+    hand.send("Input.insertText", {"text": "zhong"})
+    DRIVE.waited(page, "window.orden.state.doc.toString().includes('While composing.') && window.orden.state.doc.toString().includes('zhong')", "both the composed words and those of the room", 8)
+    text = note.read()
+    check(text.replace("zhong", "") == typed, f"the composed words changed others: {text!r}")
+    stands(page, text, "words that come while composing")
+    page.evaluate("() => window.ordenApp.workspace.split('row')")
+    wait_for(page, "document.querySelectorAll('.pane .cm-content').length === 2", "two editors")
+    page.locator(".pane").nth(1).locator(".cm-line", has_text="Dunes").locator(".orden-fold-hinge").click()
+    page.evaluate(WRITE, text.replace("# Trip", "# Trip\n\nAbove."))
+    for pane, shut in enumerate((SHUT, SHUT[:3])):
+        stands(page, text.replace("# Trip", "# Trip\n\nAbove."), f"a write, in pane {pane}", pane, shut)
+@DRIVE.part(**{**kit.PHONE, "viewport": {"width": 390, "height": 2600}})
+def changed_from_outside_on_a_phone(page) -> None:
+    from_outside(page, "tap")
 @DRIVE.part(**kit.DESK)
 def folding(page) -> None:
     DRIVE.seed(page, "# Elsewhere\n\nwords\n")

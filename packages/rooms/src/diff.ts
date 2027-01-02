@@ -1,7 +1,46 @@
-import type { TextEdit as Edit } from '@orden/markdown/edits'
-import { fold } from './fold'
-import { cutAfter, cutBefore, tokens } from './words'
+import { oneEdit, type TextEdit as Edit } from '@orden/markdown/edits'
 
+const LOOSE = String.raw`[\u200d\p{M}\p{Emoji_Modifier}\u200c\u0e33\u0eb3\uff9e\uff9f\u{e0020}-\u{e007f}]`
+const SPACED = String.raw`(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{N}\p{M}_]`
+const LETTER = `${SPACED}${LOOSE}*`
+const SCHEME = String.raw`[a-zA-Z][a-zA-Z\d+.\-]{0,31}://`
+const PARTS = String.raw`[*~\x60[\]()|$=<>\p{Extended_Pictographic}\p{RI}\u3000-\u303f\uff00-\uffef]|[,;](?!(?<=\d.)\d)|:${SCHEME}`
+const JOINS = String.raw`(?!${PARTS})[\p{P}\p{S}]`
+const WORD = `${LETTER}(?:(?:${JOINS})?${LETTER})*`
+const IN_ADDRESS = String.raw`[^\s<>()[\]|"\x60\u3000-\u303f\uff00-\uffef]`
+const ENDS_ADDRESS = String.raw`(?![*~_.,;:!?'])${IN_ADDRESS}`
+const ADDRESS = String.raw`${SCHEME}(?:${IN_ADDRESS}|\(${IN_ADDRESS}*\))*(?:${ENDS_ADDRESS}|\(${IN_ADDRESS}*\))`
+const TARGET = String.raw`(?:\]\((?:[^\s()]|\([^\s()]*\))*|\[\[[^[\]|\n]*(?=\]\]|\|)|<[a-zA-Z][a-zA-Z\d+.\-]{0,31}:[^\s<>]*(?=>))${LOOSE}*`
+const ONE = String.raw`(?:\p{RI}{2}|[^])(?:${LOOSE}*\u200d\p{Extended_Pictographic})*${LOOSE}*`
+const TOKENS = new RegExp(String.raw`${TARGET}|${ADDRESS}|${WORD}|(?:\r?\n|[^\S\r\n]+)${LOOSE}*|${ONE}`, 'gu')
+export function tokens(text: string): string[] {
+  return text.match(TOKENS) ?? []
+}
+const cuts = (text: string, at: number) => /[ \t\n]/.test(text.charAt(at)) && /\S/.test(text.charAt(at - 1))
+function nameOpen(text: string, at: number): number {
+  const open = text.lastIndexOf('[[', at)
+  return open < 0 || /[[\]|\n]/.test(text.slice(open + 2, at)) ? -1 : open
+}
+function cutBefore(text: string, at: number): number {
+  for (let place = at; place > 0; place--) {
+    if (!cuts(text, place)) continue
+    const open = nameOpen(text, place)
+    if (open < 0) return place
+    place = open + 1
+  }
+  return 0
+}
+function cutAfter(text: string, other: string, at: number): number {
+  const more = other.length - text.length
+  for (let place = at; place < text.length; place++) {
+    if (!cuts(text, place)) continue
+    if (nameOpen(text, place) < 0 && nameOpen(other, place + more) < 0) return place
+    const close = text.slice(place).search(/[[\]|\n]/)
+    if (close < 0) break
+    place += close
+  }
+  return text.length
+}
 const MOST_STEPS = 3_000_000
 const MOST_BY_WORDS = 200_000
 export type Pair = readonly [number, number]
@@ -254,7 +293,7 @@ function byLines(
 }
 function byWords(old: string, { from, to, insert }: Edit): Edit[] {
   const was = old.slice(from, to)
-  const middle = fold(was, insert)
+  const middle = oneEdit(was, insert)
   if (!middle) return []
   const more = insert.length - was.length
   const [start, end] = [cutBefore(was, middle.from - 1), cutAfter(was, insert, middle.to + 1)]
@@ -266,14 +305,14 @@ const TICK = /^[ xX]$/
 const wordsDeleted = (old: string, list: readonly Edit[]) =>
   list.reduce((sum, { from, to }) => sum + (TICK.test(old.slice(from, to)) ? 0 : to - from), 0)
 function diffed(old: string, now: string): Edit[] {
-  const middle = fold(old, now)
+  const middle = oneEdit(old, now)
   if (!middle) return []
   const from = middle.from === 0 ? 0 : old.lastIndexOf('\n', middle.from - 1) + 1
   const newline = old.indexOf('\n', middle.to)
   const to = newline === -1 ? old.length : newline + 1
   const groups = byLines(old, { from, to, insert: now.slice(from, now.length - old.length + to) }, alike)
   const size = groups.reduce((sum, group) => {
-    const written = fold(old.slice(group.from, group.to), group.insert)
+    const written = oneEdit(old.slice(group.from, group.to), group.insert)
     return sum + (written ? written.to - written.from + written.insert.length : 0)
   }, 0)
   if (size > MOST_BY_WORDS) return groups

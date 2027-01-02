@@ -1,6 +1,5 @@
 import { inWords, type InWords, setPeers } from '@orden/editor'
 import { take, TEXT } from '@orden/rooms'
-import { fold } from '@orden/rooms/fold'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { roomKindOf, rooms } from '../../collab/src/api'
@@ -151,8 +150,7 @@ export class Mirror {
     this.metWith(met)
     turn('words', this.doc, mine, note.text, MINE)
     const text = this.doc.getText(TEXT)
-    const change = fold(note.text, text.toJSON())
-    if (change) note.live.arrived([change])
+    note.live.became(text.toJSON(), 'there')
     this.unbind = bind(note.live, text)
     this.present()
   }

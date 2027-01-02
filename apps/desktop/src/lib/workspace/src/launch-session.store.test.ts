@@ -178,7 +178,7 @@ test('typed words go into their file and not into the session too, unless the fi
   let answer: () => void = () => undefined
   held.gate = new Promise((go) => (answer = go))
   held.stopOn = 'write_note'
-  note.replace('ANSWERED\n', true)
+  note.replace('ANSWERED\n')
   await elapse(1500)
   answer()
   await elapse(1500)
@@ -186,7 +186,7 @@ test('typed words go into their file and not into the session too, unless the fi
   expect(put.mock.calls.filter(([, text]) => text.includes('ANSWERED'))).toEqual([])
   held.gate = new Promise(() => undefined)
   held.stuck = path
-  note.replace('UNANSWERED\n', true)
+  note.replace('UNANSWERED\n')
   await elapse(4000)
   expect(session()).toContain('UNANSWERED')
   held.stuck = null
@@ -267,7 +267,7 @@ describe('a persist while the session is coming back', () => {
     const note = workspace.active!.note
     expect(note.text).toContain(CLOSED)
     await workspace.writesSettled()
-    note.replace('base\n', true)
+    note.replace('base\n')
     await workspace.writesSettled()
     answer()
     await allIn(workspace)

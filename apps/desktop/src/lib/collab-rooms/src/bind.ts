@@ -1,5 +1,5 @@
 import type { ChangeSet, SharedDoc, Text } from '@orden/editor'
-import type { Replacement } from '@orden/rooms/fold'
+import type { TextEdit } from '@orden/markdown/edits'
 import { textops } from '@orden/rooms/textops'
 import * as Y from 'yjs'
 import { HERE } from './door'
@@ -9,8 +9,8 @@ interface Op {
   insert?: unknown
   delete?: number
 }
-export function replacements(delta: readonly Op[]): Replacement[] {
-  const edits: Replacement[] = []
+export function replacements(delta: readonly Op[]): TextEdit[] {
+  const edits: TextEdit[] = []
   let at = 0
   for (const { retain, delete: gone = 0, insert = '' } of delta) {
     at += retain ?? 0
@@ -22,11 +22,11 @@ export function replacements(delta: readonly Op[]): Replacement[] {
   }
   return edits
 }
-function put(text: Y.Text, { from, to, insert }: Replacement) {
+function put(text: Y.Text, { from, to, insert }: TextEdit) {
   if (to > from) text.delete(from, to - from)
   if (insert) text.insert(from, insert)
 }
-function replace(text: Y.Text, change: Replacement) {
+function replace(text: Y.Text, change: TextEdit) {
   const { from, to, insert } = change
   if (to === from || !insert) {
     put(text, change)
@@ -39,7 +39,7 @@ function unit(words: Text, at: number): number {
   return at < 0 || at >= words.length ? 0 : words.sliceString(at, at + 1).charCodeAt(0)
 }
 function apply(text: Y.Text, changes: ChangeSet, words: Text) {
-  const edits: Replacement[] = []
+  const edits: TextEdit[] = []
   changes.iterChanges((fromA, toA, fromB, toB) => {
     const before = unit(words, fromB - 1)
     const after = unit(words, toB)

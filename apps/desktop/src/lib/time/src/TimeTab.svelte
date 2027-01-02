@@ -51,7 +51,7 @@
       timeline,
     })
     untrack(() => {
-      if (text !== tab.doc) tab.note.replace(text, false)
+      if (text !== tab.doc) tab.note.took(text)
     })
   })
   $effect(() => {

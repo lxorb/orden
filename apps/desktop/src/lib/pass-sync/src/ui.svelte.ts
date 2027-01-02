@@ -86,7 +86,7 @@ export class PassUi {
   }
   show(change: Partial<PassView>): void {
     this.view = { ...this.view, ...change }
-    this.tab?.note.replace(writeView(this.view), false)
+    this.tab?.note.took(writeView(this.view))
   }
   get unsaved(): boolean {
     return this.sealed !== null || (this.editing !== null && this.dirty)

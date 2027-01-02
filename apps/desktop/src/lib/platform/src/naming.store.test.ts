@@ -341,7 +341,7 @@ describe('opening a row that is a folder', () => {
   })
   test('and the words written into that empty page are a note the list holds', async () => {
     await workspace.openRow('/space/Work')
-    workspace.active?.note.live!.replace('# Work\n\nwhat the folder is for')
+    workspace.active?.note.live!.became('# Work\n\nwhat the folder is for', 'here')
     await workspace.writesSettled()
     expect(files.get('/space/Work/Work.md')).toBe('# Work\n\nwhat the folder is for')
     expect(workspace.notes.map((one) => one.path)).toContain('/space/Work/Work.md')
@@ -349,7 +349,7 @@ describe('opening a row that is a folder', () => {
   test('but a note in a folder the list leaves out leaves the list alone', async () => {
     await workspace.open('/space/.hidden/Notes.md', { blank: true })
     const listed = workspace.tree
-    workspace.active?.note.live!.replace('# Kept here')
+    workspace.active?.note.live!.became('# Kept here', 'here')
     await workspace.writesSettled()
     expect(files.get('/space/.hidden/Notes.md')).toBe('# Kept here')
     expect(workspace.tree).toBe(listed)
@@ -716,7 +716,7 @@ describe('a new note, made where its name was taken after it was looked for', ()
   async function takenOut(path: string, part: string) {
     await workspace.open(path)
     const text = `# Plan\n\n${part}`
-    workspace.active?.note.replace(text, false)
+    workspace.active?.note.took(text)
     await workspace.extractSelection(text.indexOf(part), text.length)
   }
   async function keptAs(kind: 'web' | 'terminal') {

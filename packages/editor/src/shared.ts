@@ -14,7 +14,8 @@ import {
   type TransactionSpec,
 } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
-import { fold } from '@orden/rooms/fold'
+import type { TextEdit } from '@orden/markdown/edits'
+import { edits } from '@orden/rooms/diff'
 import { external, isExternal } from './external'
 
 export interface DocView {
@@ -68,11 +69,6 @@ export const composedBy = (view: DocView, composes: () => boolean) => void cellC
 interface Landing {
   view: DocView
   selection: EditorSelection
-}
-interface Replacement {
-  from: number
-  to: number
-  insert: string
 }
 export type Made = 'reader' | 'outside' | 'room'
 export interface Mark {
@@ -294,41 +290,27 @@ export class SharedDoc {
     if (selection.ranges.some((range) => range.to > length)) return
     this.state = this.state.update({ selection, ...(userEvent ? { userEvent } : {}) }).state
   }
-  replace(text: string, recorded = true, changes?: readonly Replacement[]): boolean {
-    let change: readonly Replacement[] | Replacement
-    if (changes) {
-      if (!changes.length) return false
-      change = changes
-    } else {
-      const held = this.state.doc.toString()
-      if (held === text) return false
-      change = fold(held, text) ?? { from: 0, to: held.length, insert: text }
-    }
-    const asked = this.state.changes(change)
-    const made = this.state.update({
-      changes: asked,
-      annotations: Transaction.addToHistory.of(recorded),
-    })
-    this.state = made.state
-    this.carry(made.changes, null)
-    this.made(made.changes)
-    this.took(made, recorded ? 'outside' : 'room')
-    return made.changes === asked && this.state === made.state
+  became(text: string, by: 'here' | 'there') {
+    const changes = edits((by === 'here' ? this.text : this.roomWords).toString(), text)
+    if (!changes.length) return
+    if (by === 'here') this.edit(changes)
+    else this.arrived(changes)
   }
-  edit(changes: readonly Replacement[] | ChangeSet, stepped?: Stepped): ChangeSet {
+  edit(changes: readonly TextEdit[] | ChangeSet, stepped?: Stepped, recorded = true): ChangeSet {
     const made = this.state.update({
       changes,
+      annotations: Transaction.addToHistory.of(recorded),
       ...(stepped ? { userEvent: stepped.userEvent } : {}),
       effects: (stepped?.marks ?? []).map((mark) => marked.of(mark)),
     })
     this.state = made.state
     this.carry(made.changes, null)
     this.made(made.changes)
-    this.took(made, 'outside')
-    if (!made.changes.empty) this.tell(endOf(made.changes), true)
+    this.took(made, recorded ? 'outside' : 'room')
+    if (stepped && !made.changes.empty) this.tell(endOf(made.changes), true)
     return made.changes
   }
-  arrived(changes: readonly Replacement[] | ChangeSet) {
+  arrived(changes: readonly TextEdit[] | ChangeSet) {
     if (this.held || this.composing()) {
       const length = this.held ? this.held.newLength : this.state.doc.length
       const set = changes instanceof ChangeSet ? changes : ChangeSet.of(changes, length)
@@ -374,11 +356,11 @@ export class SharedDoc {
     this.tell(done.state.selection.main, true)
     return true
   }
-  carried(edits: readonly Replacement[], before: string): Replacement[] | null {
+  carried(edits: readonly TextEdit[], before: string): TextEdit[] | null {
     const since = this.since(before)
     if (!since) return null
     if (since.empty) return edits.map((edit) => ({ ...edit }))
-    const out: Replacement[] = []
+    const out: TextEdit[] = []
     ChangeSet.of(edits, before.length)
       .map(since)
       .iterChanges((from, to, _fromB, _toB, inserted) => {

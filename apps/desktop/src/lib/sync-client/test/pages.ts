@@ -45,7 +45,7 @@ class Page {
   ) {
     const owes = () => (this.owes = true)
     this.note = new NoteDoc({ kind: 'note', path: PATH, name: 'a.md', text: onDisk, dirty: false }, owes)
-    if (text !== onDisk) this.note.live?.replace(text)
+    if (text !== onDisk) this.note.live?.became(text, 'here')
     this.shown = [this.note]
     pages.push(this)
     this.lands = (words, was) => disk.write(PATH, words, was === 'none' ? { kind: 'gone' } : was)

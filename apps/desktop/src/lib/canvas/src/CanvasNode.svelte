@@ -7,7 +7,6 @@
   import { onDestroy, type Snippet } from 'svelte'
   import { createEditor, type EditorView, keepAnchors, remeasure, setReadOnlyMode, SharedDoc } from '@orden/editor'
   import { type OnSight, sight } from '@orden/editor/sight'
-  import { oneEdit } from '@orden/markdown/edits'
   import type { CanvasNode } from '@orden/markdown/canvas'
   import {
     cardHtml,
@@ -182,10 +181,7 @@
     view.focus()
     views.hold(view)
     return {
-      update: (now = '') => {
-        const change = oneEdit(live.roomWords.toString(), now)
-        if (change) live.arrived([change])
-      },
+      update: (now = '') => live.became(now, 'there'),
       destroy: () => {
         unheard()
         views.release(view)

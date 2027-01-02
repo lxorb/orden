@@ -1,6 +1,5 @@
 import type { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
-import { fold } from '@orden/rooms/fold'
 import type * as Y from 'yjs'
 import { type Canvas, emptyCanvas, type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { changeBetween } from '@orden/markdown/canvas-diff'
@@ -12,16 +11,12 @@ import type { Landing } from './ingest'
 import { judge, turn } from './kinds'
 
 interface Meeting {
-  readonly live: Pick<SharedDoc, 'arrived'>
+  readonly live: Pick<SharedDoc, 'became'>
   readonly text: string
 }
 export interface Held extends Meeting {
   readonly live: SharedDoc
   onDisk: string | null
-}
-function arrive(note: Meeting, from: string, to: string) {
-  const change = fold(from, to)
-  if (change) note.live.arrived([change])
 }
 const NOTHING = () => Promise.resolve()
 export interface Base {
@@ -63,7 +58,7 @@ function agree(engine: Engine, id: string, note: Meeting, doc: Doc, { base, aske
   const answer = engine.core.answers.get(id)
   if (answer?.asked === asked) {
     const kept = engine.typedSince(doc, answer, asked, mine)
-    arrive(note, mine, doc.text())
+    note.live.became(doc.text(), 'there')
     return () => kept
   }
   if (theirs === base) {
@@ -71,22 +66,22 @@ function agree(engine: Engine, id: string, note: Meeting, doc: Doc, { base, aske
     return NOTHING
   }
   if (mine === base) {
-    arrive(note, mine, theirs)
+    note.live.became(theirs, 'there')
     return NOTHING
   }
   const judged = judge(shape, base, mine, theirs, { local: Date.now(), remote: doc.pendingAt })
   if (judged.resolution === null) {
     const asking = engine.holdFile(doc, base, mine)
-    if (!engine.core.isHeld(id)) arrive(note, mine, doc.text())
+    if (!engine.core.isHeld(id)) note.live.became(doc.text(), 'there')
     return () => asking
   }
   const resolution = judged.resolution
   doc.write((live) => turn(shape, live, theirs, resolution, MINE))
-  arrive(note, mine, resolution)
+  note.live.became(resolution, 'there')
   return () => engine.keepLost(id, judged.lost, mine, theirs)
 }
 export type Attached = (() => void) & { bound: () => boolean; waits: () => boolean }
-const ELSEWHERE = { arrived: () => undefined }
+const ELSEWHERE = { became: () => undefined }
 function askedAbout(engine: Engine, id: string, mine: string): boolean {
   const against = engine.core.held.get(id)?.against
   return against?.t === 'file' && against.local === mine
@@ -169,8 +164,7 @@ export async function attach(
     text = fresh.getText(TEXT)
     if (!unbind) return
     unbind()
-    const was = note.text
-    arrive(note, was, text.toJSON())
+    note.live.became(text.toJSON(), 'there')
     join()
     again?.()
   }

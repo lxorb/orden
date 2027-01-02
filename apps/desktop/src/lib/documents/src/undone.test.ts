@@ -15,7 +15,7 @@ function shown(text: string) {
 }
 test('a note read again from disk is not a step to go back to', () => {
   const { note, pane } = shown('# A\n')
-  note.replace('# A, changed by another program\n', false)
+  note.took('# A, changed by another program\n')
   expect([note.live?.undo(pane), note.text, note.dirty]).toEqual([false, '# A, changed by another program\n', false])
 })
 test('a version put back is a step to go back to, because somebody asked for it', () => {
