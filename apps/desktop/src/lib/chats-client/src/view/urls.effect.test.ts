@@ -1,6 +1,7 @@
-import { flushSync } from 'svelte'
+import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Who } from '@orden/chats'
+import { fileNameOf } from '@orden/chats/file-name'
 import { computed, root, watch } from '../../../../../test/effects/runes.svelte'
 import { elapse as wait } from '../../../../../test/effects/settle'
 
@@ -11,9 +12,11 @@ vi.mock('../../../downloads/src/api', () => ({
     return Promise.resolve(name)
   },
 }))
-const { storeOn } = await import('../store.svelte')
+vi.stubGlobal('devicePixelRatio', 2)
+const { storeOn } = await (await import('../api')).chatStore()
 const { useStore } = await import('./source.svelte')
 const { fileUrl, saveFile } = await import('./urls.svelte')
+const Picture = (await import('./Picture.svelte')).default
 type Ask = (chat: string, hash: string) => Promise<Blob | null>
 const named = (name: string) => new File(['x'], name)
 function use(ask: Ask, me: Who = 'user:a') {
@@ -188,6 +191,63 @@ test("a reader who just signed in keeps their own addresses, and the last one's 
   void store.start('user:b')
   expect(revoked.mock.calls).toEqual([['blob:user:a']])
   for (const one of [theirs, mine]) one.close()
+})
+test('a picture whose preview has too few pixels for the screen is drawn whole once it rests in sight, and the preview stays until then (lxorb/orden-issues#3484)', async () => {
+  let seen: ((entries: { isIntersecting: boolean }[]) => void) | undefined
+  vi.stubGlobal('IntersectionObserver', function (told: typeof seen) {
+    seen = told
+    return { observe: () => undefined, disconnect: () => (seen = undefined) }
+  })
+  const sized = (name: 'naturalWidth' | 'naturalHeight' | 'clientWidth' | 'clientHeight', now: number) =>
+    vi.spyOn(HTMLImageElement.prototype, name, 'get').mockReturnValue(now)
+  const drawn = sized('naturalWidth', 1200)
+  sized('naturalHeight', 675)
+  sized('clientWidth', 480)
+  sized('clientHeight', 270)
+  let land: (whole: Blob) => void = () => undefined
+  const whole = () => new Promise<Blob>((done) => (land = done))
+  const ask = vi.fn<Ask>((_chat, hash) => (hash === 'small' ? Promise.resolve(named('small')) : whole()))
+  use(ask)
+  const asked = () => ask.mock.calls.map(([, hash]) => hash)
+  const file = { hash: 'whole', preview: 'small', name: fileNameOf('a'), size: 1, type: 'image/webp' }
+  const given = vi.fn(() => ({ ...file, width: 1920, height: 1080 }))
+  const target = document.body.appendChild(document.createElement('div'))
+  const shows = () =>
+    mount(Picture, { target, props: Object.defineProperty({ chat: 'c1', file }, 'file', { get: given }) })
+  const image = () => target.querySelector('img')
+  const loads = async () => {
+    image()?.dispatchEvent(new Event('load'))
+    await wait(0)
+  }
+  const first = shows()
+  await wait(0)
+  await loads()
+  expect(seen).toBeUndefined()
+  drawn.mockReturnValue(480)
+  await loads()
+  seen?.([{ isIntersecting: true }])
+  seen?.([{ isIntersecting: false }])
+  await wait(300)
+  expect(asked()).toEqual(['small'])
+  seen?.([{ isIntersecting: true }])
+  await wait(300)
+  expect([...asked(), image()?.src]).toEqual(['small', 'whole', 'blob:small'])
+  land(named('whole'))
+  await wait(0)
+  expect(image()?.src).toBe('blob:whole')
+  await unmount(first)
+  const second = shows()
+  await wait(0)
+  await loads()
+  seen?.([{ isIntersecting: true }])
+  await wait(300)
+  expect(asked().slice(2)).toEqual(['small', 'whole'])
+  await unmount(second)
+  given.mockClear()
+  land(named('whole'))
+  await wait(0)
+  expect(given).not.toHaveBeenCalled()
+  target.remove()
 })
 test("a chat file saved on the desktop is handed out from the store's own bytes, keyed by its chat and hash (lxorb/orden-issues#2205)", async () => {
   const bytes = new Blob(['chat file'])
