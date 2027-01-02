@@ -9,7 +9,7 @@ DRIVE = Drive(__file__)
 FRAMES = """(side) => {
   const open = () => window.ordenApp.workspace.openOn(side) !== null
   const boxes = () => Object.fromEntries(
-    ['[data-panes]', '[data-pane]', 'header .heads', '[data-strip]', '[data-sidebar]', '.stack > .body:not([hidden])', '.cm-content', '.canvas', '.xterm-screen', '.pages .sheet']
+    ['[data-panes]', '[data-pane]', 'header .heads', '[data-strip]', '[data-sidebar]', '.stack > .body:not([hidden])', '.cm-content', '.canvas', '.orden-terminal', '.xterm-screen', '.pages .sheet']
       .map((one) => [one, [...document.querySelectorAll(one)].filter((node) => node.checkVisibility({ visibilityProperty: true })).map((node) => {
         const { x, y, width } = node.getBoundingClientRect()
         return [x, y, width].map(Math.round).join()
@@ -56,6 +56,7 @@ TERMINAL = """async () => {
   const { sessionOf } = await window.ordenApp.terminals()
   window.session = sessionOf(ws.active)
 }"""
+FITS = "window.session.term.cols === window.session.fitting.proposeDimensions()?.cols"
 PRESSED = """(side) => [...document.querySelectorAll(`[data-side-toggle="${side}"]`)].flatMap((one) => {
   const box = one.getBoundingClientRect()
   const at = [box.left + box.width / 2, box.top + box.height / 2]
@@ -138,7 +139,12 @@ def at_once(page: Any, over: str, sides: tuple[str, ...] = ("left", "right")) ->
                 page.evaluate(FRAMES, side)
                 way()
                 DRIVE.wait_for(page, "window.frames20 !== null", f"the {side} sidebar to turn beside {over}", 10)
-                first, *_, last = page.evaluate("() => window.frames20")
+                first, *rest = page.evaluate("() => window.frames20")
+                last = rest[-1]
+                grids = {first.pop(".xterm-screen"), *(one[".xterm-screen"] for one in rest)}
+                DRIVE.check(len(grids) <= 2, f"the {side} sidebar gave {over} more than one new grid: {sorted(grids)}")
+                if any(grids):
+                    DRIVE.wait_for(page, FITS, f"the grid of {over} to fill its box")
                 late = {part: [first[part], last[part]] for part in first if first[part] != last[part]}
                 DRIVE.check(not late, f"the {side} sidebar beside {over} was not there or gone in one frame: {late}")
 def halfway(page: Any, x: int) -> Any:

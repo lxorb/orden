@@ -525,7 +525,7 @@ def todos(page: Any, phone: bool, _path: str) -> Surfaces:
     field = page.locator("[data-todos-panel] [data-todos-add]")
     field.wait_for()
     yield "todos panel empty", None
-    for words in ("Call the dentist tomorrow p1", "Buy milk #home", "Write a title so long that it has to be cut or wrapped somewhere in a narrow list of todos"):
+    for words in ("Call the dentist by tomorrow p1", "Buy milk #home", "Write a title so long that it has to be cut or wrapped somewhere in a narrow list of todos"):
         field.fill(words)
         field.press("Enter")
         DRIVE.wait_for(page, "document.querySelector('[data-todos-panel] [data-todos-add]').value === ''", "the todo added")
@@ -667,7 +667,7 @@ def online(browser: Any) -> None:
     team.start()
     chat = team.chat("Talk")
     team.says("Lucile", chat, "", poll={"question": "Where do we meet?", "answers": ["Library", "Mensa"], "several": False})
-    for who, words in (("Emil", "Hello **team**, the draft is up"), ("Lucile", "Reading it tonight"), ("Mia", "https://example.com and a longer message that has to wrap over more than one line in a narrow chat")):
+    for who, words in (("Emil", "Hello **team**, the draft is up"), ("Lucile", "Reading it tonight"), ("Lucile", "Then we talk about it on Monday"), ("Mia", "https://example.com and a longer message that has to wrap over more than one line in a narrow chat")):
         if who != "Mia":
             team.says(who, chat, words)
         else:
