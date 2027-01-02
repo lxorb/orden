@@ -1,5 +1,5 @@
 diff --git a/dist/index.js b/dist/index.js
-index 1021312cb249ef4c52559c82500ce061e9d66b17..823d2d5e4c5f7283bc94be3b0cf2fa400b007408 100644
+index 1021312cb249ef4c52559c82500ce061e9d66b17..8e62615fb371d006f8ab46b675107f61a836267a 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1731,6 +1731,8 @@ class ViewUpdate {
@@ -790,3 +790,17 @@ index 1021312cb249ef4c52559c82500ce061e9d66b17..823d2d5e4c5f7283bc94be3b0cf2fa40
              }
              let top = above ? pos.top - height - arrowHeight - offset.y : pos.bottom + arrowHeight + offset.y;
              let right = left + width;
+@@ -10751,9 +10889,11 @@ class HoverPlugin {
+             pos = view.posAtCoords(lastMove);
+             if (pos == null)
+                 return;
+-            let posCoords = view.coordsAtPos(pos);
++            // Patched (pnpm patch): next to hidden text one side of a position has no height,
++            // so the side whose line the pointer is on says where the position is.
++            let posCoords = [1, -1].map(side => view.coordsAtPos(pos, side))
++                .find(at => at && lastMove.y >= at.top && lastMove.y <= at.bottom);
+             if (!posCoords ||
+-                lastMove.y < posCoords.top || lastMove.y > posCoords.bottom ||
+                 lastMove.x < posCoords.left - view.defaultCharacterWidth ||
+                 lastMove.x > posCoords.right + view.defaultCharacterWidth)
+                 return;
