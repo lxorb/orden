@@ -234,7 +234,7 @@ CALLS_SYSTEM static void flush(AVCodecContext *avctx) {
     .flush = flush, FF_CODEC_DECODE_CB(decode),                                                    \
   }
 
-const FFCodec ff_aac_system_decoder = DECODER("aac", AV_CODEC_ID_AAC, AVMEDIA_TYPE_AUDIO, 0);
+const FFCodec ff_aac_system_decoder = DECODER("aac", AV_CODEC_ID_AAC, AVMEDIA_TYPE_AUDIO, AV_CODEC_CAP_CHANNEL_CONF);
 const FFCodec ff_h264_system_decoder =
     DECODER("h264", AV_CODEC_ID_H264, AVMEDIA_TYPE_VIDEO, AV_CODEC_CAP_DELAY);
 #endif

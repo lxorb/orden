@@ -1,6 +1,7 @@
-// probe <file> <out> [seek seconds] [whole|broken] [threads]: decodes the first stream of sound or pictures in a
+// probe <file> <out> [seek seconds] [whole|broken] [threads] [now]: decodes the first stream of sound or pictures in a
 // file with the calls Chromium makes, writes what came out (floats, or I420 as shown) to <out>,
 // and prints a line for each frame: when it is from, how big it is, and with which packet it came.
+// With "now" each picture is wanted as soon as it can be, as in a call.
 // With "broken" every seventh packet is damaged, and the only question is whether it survives.
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,7 +79,7 @@ int main(int count, char **arguments) {
   AVCodecContext *c = avcodec_alloc_context3(codec);
   avcodec_parameters_to_context(c, stream->codecpar);
   c->flags2 |= AV_CODEC_FLAG2_SKIP_MANUAL;
-  c->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+  c->thread_type = count > 6 ? FF_THREAD_SLICE : FF_THREAD_FRAME | FF_THREAD_SLICE;
   c->thread_count = count > 5 ? atoi(arguments[5]) : 3;
   int64_t start = av_gettime_relative();
   int opened = codec ? avcodec_open2(c, codec, NULL) : -1;

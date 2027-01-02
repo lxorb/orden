@@ -12,8 +12,14 @@ app.whenReady().then(async () => {
   const server = http.createServer((request, response) => {
     const file = path.join(root, path.normalize(new URL(request.url, 'http://x').pathname))
     if (!file.startsWith(root) || !fs.existsSync(file)) return response.writeHead(404).end()
-    response.writeHead(200, { 'content-type': type[path.extname(file)] ?? 'application/octet-stream' })
-    response.end(fs.readFileSync(file))
+    // In parts, as the player asks for them; without that nobody can seek.
+    const bytes = fs.readFileSync(file)
+    const [, from, to] = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '') ?? []
+    const last = to ? Math.min(+to, bytes.length - 1) : bytes.length - 1
+    const head = { 'content-type': type[path.extname(file)] ?? 'application/octet-stream', 'accept-ranges': 'bytes' }
+    if (from !== undefined) head['content-range'] = `bytes ${from}-${last}/${bytes.length}`
+    response.writeHead(from === undefined ? 200 : 206, head)
+    response.end(bytes.subarray(+(from ?? 0), last + 1))
   })
   await new Promise((done) => server.listen(0, '127.0.0.1', done))
   const window = new BrowserWindow({ width: 1000, height: 800 })
@@ -32,7 +38,7 @@ app.whenReady().then(async () => {
   await window.loadURL(`http://127.0.0.1:${server.address().port}/${process.env.PAGE ?? 'index.html'}`)
   await wire.sendCommand('Media.enable')
   const report = await window.webContents.executeJavaScript('window.report')
-  const memory = app.getAppMetrics().map(({ type, memory }) => [type, Math.round(memory.workingSetSize / 1024)])
+  const memory = app.getAppMetrics().map(({ type, memory, sandboxed, integrityLevel }) => [type, Math.round(memory.workingSetSize / 1024), sandboxed, integrityLevel])
   const all = { memory, case: process.env.CASE, electron: process.versions.electron, ...report, decoders: Object.values(players) }
   fs.mkdirSync(process.env.OUT, { recursive: true })
   fs.writeFileSync(path.join(process.env.OUT, 'report.json'), JSON.stringify(all, null, 1))

@@ -16,6 +16,7 @@ import http.server
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -96,6 +97,33 @@ def sample(root):
     sys.exit("no sample app in the distribution")
 
 
+class Files(http.server.SimpleHTTPRequestHandler):
+    """In parts, as the player asks for them; without that nobody can seek."""
+
+    def log_message(self, *_):
+        pass
+
+    def do_GET(self):
+        file = pathlib.Path(self.translate_path(self.path))
+        if not file.is_file():
+            return self.send_error(404)
+        data = file.read_bytes()
+        wanted = re.fullmatch(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
+        first = int(wanted[1]) if wanted else 0
+        last = min(int(wanted[2] or len(data)), len(data) - 1) if wanted else len(data) - 1
+        self.send_response(206 if wanted else 200)
+        if wanted:
+            self.send_header("Content-Range", f"bytes {first}-{last}/{len(data)}")
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Content-Type", self.guess_type(str(file)))
+        self.send_header("Content-Length", str(last + 1 - first))
+        self.end_headers()
+        try:
+            self.wfile.write(data[first : last + 1])
+        except ConnectionError:
+            pass
+
+
 def call(socket, method, **params):
     call.id += 1
     socket.send(json.dumps({"id": call.id, "method": method, "params": params}))
@@ -139,8 +167,7 @@ def main():
         for one in range(58, 64):
             (app.parent / f"libavcodec.so.{one}").touch()
 
-    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=HERE / "page")
-    handler.func.log_message = lambda *_: None
+    handler = functools.partial(Files, directory=HERE / "page")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
 

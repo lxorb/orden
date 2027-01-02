@@ -13,6 +13,7 @@ pieces=(-movflags +frag_keyframe+empty_moov+default_base_moof+negative_cts_offse
 ff -f lavfi -i "$(pictures 320x180)" "${tones[@]}" "${x264[@]}" -c:a aac -b:a 128k -movflags +faststart count.mp4
 ff -i count.mp4 -an -c copy "${pieces[@]}" low.mp4
 ff -f lavfi -i "$(pictures 640x360)" -an "${x264[@]}" "${pieces[@]}" high.mp4
+ff -i high.mp4 -c copy -movflags +faststart large.mp4
 ff "${tones[@]}" -c:a aac -b:a 128k "${pieces[@]}" -frag_duration 2000000 sound.mp4
 ff "${tones[@]}" -c:a aac -b:a 128k tones.m4a
 python3 "$here/damage.py" count.mp4

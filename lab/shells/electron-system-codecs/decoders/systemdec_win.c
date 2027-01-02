@@ -234,6 +234,16 @@ static int read_parameters(Decoder *d, const uint8_t *data, int size) {
   return 0;
 }
 
+// What an AudioSpecificConfig says where the container says nothing.
+static int channels_of(const uint8_t *config, int size) {
+  uint64_t bits = 0;
+  for (int i = 0; i < 8; i++)
+    bits = bits << 8 | (i < size ? config[i] : 0);
+  int rate = bits >> 55 & 15;
+  int channels = bits >> (rate == 15 ? 27 : 51) & 15;
+  return channels == 7 ? 8 : channels;
+}
+
 static int open_decoder(AVCodecContext *avctx) {
   Decoder *d = avctx->priv_data;
   int video = avctx->codec_type == AVMEDIA_TYPE_VIDEO;
@@ -265,6 +275,8 @@ static int open_decoder(AVCodecContext *avctx) {
     static const int rates[] = {96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350};
     uint8_t data[12 + 64] = {0};
     int size = avctx->extradata_size, channels = avctx->ch_layout.nb_channels, rate = 0;
+    if (!channels)
+      channels = channels_of(avctx->extradata, size);
     if (size > 64)
       result = AVERROR_INVALIDDATA;
     else if (size > 0)
@@ -443,7 +455,8 @@ static void flush(AVCodecContext *avctx) {
 #define DECODER(codec, codec_id, media)                                                            \
   {                                                                                                \
     .p = {.name = codec, .long_name = codec " by the system", .type = media, .id = codec_id,       \
-          .capabilities = AV_CODEC_CAP_DR1 | AV_CODEC_CAP_DELAY | AV_CODEC_CAP_OTHER_THREADS},     \
+          .capabilities = AV_CODEC_CAP_DR1 | AV_CODEC_CAP_DELAY | AV_CODEC_CAP_OTHER_THREADS |     \
+                          AV_CODEC_CAP_CHANNEL_CONF},                                              \
     .caps_internal = FF_CODEC_CAP_INIT_CLEANUP | FF_CODEC_CAP_AUTO_THREADS,                       \
     .priv_data_size = sizeof(Decoder),                                                             \
     .init = open_decoder, .close = close_decoder, .flush = flush,                                  \

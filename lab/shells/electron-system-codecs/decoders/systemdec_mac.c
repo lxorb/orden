@@ -147,7 +147,7 @@ static void flush(AVCodecContext *avctx) {
 
 const FFCodec ff_aac_system_decoder = {
     .p = {.name = "aac", .long_name = "aac by the system", .type = AVMEDIA_TYPE_AUDIO, .id = AV_CODEC_ID_AAC,
-          .capabilities = AV_CODEC_CAP_DR1},
+          .capabilities = AV_CODEC_CAP_DR1 | AV_CODEC_CAP_CHANNEL_CONF},
     .caps_internal = FF_CODEC_CAP_INIT_CLEANUP,
     .priv_data_size = sizeof(Decoder),
     .init = open_decoder,

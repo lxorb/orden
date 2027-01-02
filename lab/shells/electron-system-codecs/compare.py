@@ -78,9 +78,10 @@ for clip in sorted(set(samples.glob("*.mp4")) - {samples / "hd.mp4"}) + sorted(s
 clip = samples / "high.mp4"
 code, text, got = run(clip, "4")
 say(code == 0 and got == (samples / "high.mp4.seek.raw").read_bytes(), "high.mp4 from 4 s", f"{len(got)} bytes; {text.strip().splitlines()[-1]}")
-for threads in ("1", "2", "3", "4", "6", "8"):
-    code, text, _ = run(samples / "hd.mp4", "0", "whole", threads)
+for threads in (["2"], ["3"], ["4"], ["6"], ["2", "now"], ["4", "now"]):
+    code, text, _ = run(samples / "hd.mp4", "0", "whole", *threads)
+    late = re.search(r"picture .*packet (\d+)", text)
     frames, seconds = re.findall(r"end frames (\d+) .*seconds ([\d.]+)", text + "\nend frames 0 seconds 1")[0]
-    say(code == 0 and frames == "300", f"1080p, {threads} threads", f"{int(frames) / float(seconds):.0f} pictures a second")
+    say(code == 0 and frames == "300", f"1080p, threads {' '.join(threads)}", f"{int(frames) / float(seconds):.0f} pictures a second, the first with packet {late and late[1]}")
 print(f"\n{bad} bad")
 sys.exit(bad > 0)

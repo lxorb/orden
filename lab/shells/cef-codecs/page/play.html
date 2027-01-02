@@ -203,7 +203,7 @@ const tests = {
   },
 
   async 'two at once'() {
-    const both = [make('media/count.mp4'), make('media/high.mp4')]
+    const both = [make('media/count.mp4'), make('media/large.mp4')]
     const seen = both.map((video) => ((video.muted = true), watch(video)))
     await Promise.all(both.map((video) => Promise.race([video.play(), video.failed])))
     await sleep(4000)
