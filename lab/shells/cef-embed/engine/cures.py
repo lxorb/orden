@@ -15,6 +15,7 @@ PORT = 9333
 BOX = "(() => { const r = document.querySelector('embed').getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round) })()"
 OVERVIEW = "[...document.querySelectorAll('.strip .icon-button[aria-label=\"All tabs\"]')].find((e) => e.offsetWidth).click()"
 CROSS = "[...document.querySelectorAll('.tab')].find((e) => e.innerText.includes('Video')).querySelector('.cross').click()"
+TAB = "(() => { const one = [...document.querySelectorAll('.tab')].find((e) => e.innerText.includes('Video')); one?.click(); return !!one })()"
 
 
 class Session:
@@ -115,9 +116,38 @@ try:
     now = page.js("[innerWidth, innerHeight]")
     told("the full screen ends and nothing covers the window", seen == ["visible", "visible"] and now == layout, seen, now)
 
+    page.js("globalThis.presses = 0; addEventListener('pointerdown', () => { presses++ }, true)")
+
+    def pressed():
+        had, (left, top, width, height) = page.js("presses"), ui.js(BOX)
+        for kind in ("mousePressed", "mouseReleased"):
+            ui.call("Input.dispatchMouseEvent", type=kind, x=left + width / 2, y=top + height / 2, button="left", clickCount=1)
+        time.sleep(0.5)
+        return page.js("presses") > had
+
+    told("a press reaches the page", pressed())
+    ui.js("location.reload()")
+    time.sleep(3)
+    until(lambda: ui.js(TAB))
+    time.sleep(2)
+    now, again = page.js("[innerWidth, innerHeight]"), pressed()
+    told("the id of a page asked for again gives the same page", now == layout and again, "layout", now, "press", again)
+
     ui.js(CROSS)
     time.sleep(3)
     told("closing a page", app.poll() is None and not any("video.html" in one["url"] for one in targets()))
+
+    if ui.js("!!document.querySelector('embed')"):
+        ui.socket.send(json.dumps({"id": 0, "method": "Page.crash"}))
+        time.sleep(5)
+        told("the shell outlives the process of its interface", app.poll() is None, "exit", app.poll())
+        if app.poll() is None:
+            find("lab://ui").call("Page.reload")
+            time.sleep(3)
+            ui = find("lab://ui")
+            told("the interface comes back with its page", until(lambda: ui.js("!!document.querySelector('embed')")))
+    else:
+        told("the shell outlives the process of its interface", False, "no page was left to try it with")
 except (OSError, websocket.WebSocketException) as fault:
     told("the shell stays alive", False, repr(fault), "exit", app.poll())
 finally:
