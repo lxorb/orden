@@ -1,6 +1,8 @@
 import { mount, unmount } from 'svelte'
+import { SvelteSet } from 'svelte/reactivity'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
+import { SHOWN } from '../../../platform/src/shown.svelte'
 import { fileNameOf } from '@orden/chats/file-name'
 
 const heard = vi.hoisted(() => ({ wordsInVoice: vi.fn<(bytes: ArrayBuffer) => Promise<string>>() }))
@@ -8,6 +10,7 @@ vi.mock('../voice', () => heard)
 vi.mock('./urls.svelte', () => ({ fileUrl: () => 'blob:voice' }))
 const Voice = (await import('./Voice.svelte')).default
 const file = { hash: 'a'.repeat(64), name: fileNameOf('voice.webm'), size: 1, type: 'audio/webm', seconds: 42 }
+const front = new SvelteSet<string>()
 let target: HTMLElement
 let shown: ReturnType<typeof mount>
 Object.defineProperty(HTMLMediaElement.prototype, 'currentTime', {
@@ -21,7 +24,9 @@ beforeEach(() => {
     vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(1) })),
   )
   target = document.body.appendChild(document.createElement('div'))
-  shown = mount(Voice, { target, props: { chat: 'chat', file } })
+  front.add('tab')
+  const context = new Map([[SHOWN, () => front.has('tab')]])
+  shown = mount(Voice, { target, context, props: { chat: 'chat', file } })
 })
 afterEach(() => {
   void unmount(shown)
@@ -72,6 +77,30 @@ describe('transcribing a voice message (lxorb/orden-issues#1920)', () => {
   })
 })
 describe('the playhead (lxorb/orden-issues#1920)', () => {
+  test('stands in every frame where the sound is, and no longer asks with its tab away or once it stops (lxorb/orden-issues#3483)', async () => {
+    const now = vi.spyOn(HTMLMediaElement.prototype, 'currentTime', 'get')
+    const audio = target.querySelector('audio')
+    audio?.dispatchEvent(new Event('play'))
+    for (const share of [25, 50]) {
+      now.mockReturnValue((42 * share) / 100)
+      await settle()
+      expect(target.querySelector<HTMLElement>('.head')?.style.left).toBe(`${share}%`)
+    }
+    const rests = async () => {
+      await settle()
+      now.mockClear()
+      await settle()
+      expect(now).not.toHaveBeenCalled()
+    }
+    front.clear()
+    await rests()
+    front.add('tab')
+    await settle()
+    expect(now).toHaveBeenCalled()
+    audio?.dispatchEvent(new Event('pause'))
+    await rests()
+    now.mockRestore()
+  })
   test('sits on the wave and moves with the arrow keys', async () => {
     const slider = target.querySelector<HTMLElement>('[role=slider]')
     const head = () => target.querySelector<HTMLElement>('.head')?.style.left
