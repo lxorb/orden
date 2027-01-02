@@ -8,6 +8,8 @@ pinch   A pinch enlarges the page and not the interface (pinch.patch: Chromium's
 scale   A transform on the element or a parent scales the page and does not resize it.
 view    The hidden window of an embedded page does not hold the page as well.
 focus   An element that loses the focus to nothing takes the keys back from its page (Chromium's TODO 508638062).
+gone    The process of the page around an embedded page may end: the browser goes on
+        (Chromium's own cure, in 160: drop both edits there).
 """
 import pathlib
 import shutil
@@ -26,6 +28,7 @@ CONNECTOR_IMPL = "content/browser/surface_embed/surface_embed_connector_impl"
 HOST = "components/surface_embed/browser/surface_embed_host.cc"
 RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
 VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
+GRAPH = "components/performance_manager/performance_manager_tab_helper.cc"
 
 FILES = {
     "cef_surface_embed.h": "cef/include/cef_surface_embed.h",
@@ -34,6 +37,33 @@ FILES = {
 }
 
 EDITS = [
+    (
+        GRAPH,
+        "  CHECK(render_frame_host->IsRenderFrameLive());\n"
+        "\n"
+        "  frame_node->SetIsRendered(visibility !=\n",
+        "  CHECK(render_frame_host->IsRenderFrameLive());\n"
+        "\n"
+        "  // An attached Surface Embed child can outlive its embedder's FrameNode.\n"
+        "  // Its main frame then has no graph parent, so viewport intersection is not\n"
+        "  // tracked even though visibility notifications can still arrive.\n"
+        "  if (web_contents()->GetSurfaceEmbedConnector() &&\n"
+        "      !frame_node->parent_or_outer_document_or_embedder()) {\n"
+        "    return;\n"
+        "  }\n"
+        "\n"
+        "  frame_node->SetIsRendered(visibility !=\n",
+    ),
+    (
+        GRAPH,
+        "  CHECK(page->embedder_frame_node());\n  page->ClearEmbedderFrameNode();\n",
+        "  // The embedder frame node may already have left the graph (e.g. the\n"
+        "  // embedder's renderer process died), in which case the embedding\n"
+        "  // relationship was already severed.\n"
+        "  if (page->embedder_frame_node()) {\n"
+        "    page->ClearEmbedderFrameNode();\n"
+        "  }\n",
+    ),
     (
         VIEW,
         "void ContentsWebView::SetWebContents(content::WebContents* web_contents) {\n",

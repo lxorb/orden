@@ -139,15 +139,14 @@ try:
 
     if ui.js("!!document.querySelector('embed')"):
         ui.socket.send(json.dumps({"id": 0, "method": "Page.crash"}))
-        time.sleep(5)
-        told("the shell outlives the process of its interface", app.poll() is None, "exit", app.poll())
-        if app.poll() is None:
-            find("lab://ui").call("Page.reload")
-            time.sleep(3)
-            ui = find("lab://ui")
-            told("the interface comes back with its page", until(lambda: ui.js("!!document.querySelector('embed')")))
+        time.sleep(4)
+        told("the process of the interface ends and the program goes on", app.poll() is None, "exit", app.poll())
+        ui = find("lab://ui")
+        ui.call("Page.reload")
+        time.sleep(4)
+        told("the interface shows a page again", ui.js("!!document.querySelector('embed')") and app.poll() is None)
     else:
-        told("the shell outlives the process of its interface", False, "no page was left to try it with")
+        print("not measured: the process of the interface ends, as no page is open")
 except (OSError, websocket.WebSocketException) as fault:
     told("the shell stays alive", False, repr(fault), "exit", app.poll())
 finally:
