@@ -108,7 +108,7 @@
   <Pie slices={totals.slices} ms={totals.ms} tracked={totals.untracked > 0 ? totals.ms - totals.untracked : null} />
 </div>
 {#if totals.slices.length}
-  <ul class="card orden-plain-list" aria-label="Activities">
+  <ul class="orden-card orden-plain-list" aria-label="Activities">
     {#each totals.slices as row (row.activity)}
       {@const activity = row.activity}
       <li>
@@ -141,17 +141,15 @@
     Nothing tracked {quiet}. Start a timer on Now, or add a block on Day.
   </p>
 {/if}
-<div class="card orden-plain-list">
+<div class="orden-card">
   <SwitchRow label="Untracked" on={untracked} data-track-untracked onchange={onuntracked} />
   {#if placed}
-    <span class="places" data-track-places>
-      <NextRow label="Where time went" onclick={() => onplaces({ from, to: until })} />
-    </span>
+    <NextRow label="Where time went" data-track-places onclick={() => onplaces({ from, to: until })} />
   {/if}
 </div>
 {#if goals.length}
   <h2 class="orden-section">Goals</h2>
-  <ul class="card orden-plain-list" aria-label="Goals">
+  <ul class="orden-card orden-plain-list" aria-label="Goals">
     {#each goals as goal (goal.id)}
       <li class="orden-row row goal" style:--tint={tintOf(goal.activity)}>
         <ActivityMark activity={goal.activity} size={20} />
@@ -191,12 +189,6 @@
     flex: none;
     min-height: var(--touch-target);
   }
-  .places {
-    display: contents;
-  }
-  .places :global(button) {
-    box-shadow: inset 0 1px var(--line);
-  }
   .unset .name {
     color: var(--muted-strong);
   }
@@ -220,20 +212,7 @@
     place-items: center;
     padding: var(--space-2) 0;
   }
-  .card {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--card-radius);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  .card > :not(:first-child) {
-    box-shadow: inset 0 1px var(--line);
-  }
   .row {
-    --radius-row: 0px;
-    width: 100%;
     gap: var(--space-3);
   }
   .name {

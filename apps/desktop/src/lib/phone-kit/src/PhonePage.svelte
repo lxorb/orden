@@ -44,18 +44,7 @@
   .body > :global(.orden-section:first-child) {
     margin-top: var(--space-2);
   }
-  .body :global(.card) {
-    --radius-row: 0px;
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--card-radius);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  .body :global(.card + .card) {
+  .body :global(.orden-card + .orden-card) {
     margin-top: var(--space-5);
-  }
-  .body :global(.card:not(.who) > :not(:first-child)) {
-    box-shadow: inset 0 1px var(--line);
   }
 </style>

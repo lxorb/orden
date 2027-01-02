@@ -13,10 +13,13 @@
   {#snippet under()}
     <YouPage data-todo-settings {onrefresh}>
       <h2 class="orden-section">Todos</h2>
-      <div class="card">
-        <span class="row" data-todo-reminders>
-          <NextRow label="Reminders" value={remindWords(reminders.before)} onclick={() => (nav.reminders = true)} />
-        </span>
+      <div class="orden-card">
+        <NextRow
+          label="Reminders"
+          value={remindWords(reminders.before)}
+          data-todo-reminders
+          onclick={() => (nav.reminders = true)}
+        />
         <WeekRow />
       </div>
     </YouPage>
@@ -25,9 +28,3 @@
     <RemindPage {reminders} />
   {/snippet}
 </PushStack>
-
-<style>
-  .row {
-    display: contents;
-  }
-</style>

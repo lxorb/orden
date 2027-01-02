@@ -132,7 +132,7 @@ def reminds_before(minutes: int) -> None:
     page = PHONE.page
     page.press("[data-phone-you]")
     PHONE.stands("settings", "[data-todo-settings]")
-    page.press("[data-todo-reminders] button")
+    page.press("[data-todo-reminders]")
     PHONE.stands("reminders", "[data-todo-reminders-page]")
     page.press(f"[data-todo-remind-at='{minutes}']")
     asked = lambda: harness.request("/v1/settings", SEEDED["token"]).get("settings", {}).get("remindBefore")

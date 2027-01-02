@@ -21,7 +21,7 @@
   {#snippet under()}
     <YouPage data-chat-settings>
       <h2 class="orden-section">Notifications</h2>
-      <div class="card">
+      <div class="orden-card">
         <SwitchRow
           label="Show message text"
           on={quiet.previews}

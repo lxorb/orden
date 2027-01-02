@@ -41,15 +41,13 @@
 
 <YouPage data-track-settings {onrefresh}>
   <h2 class="orden-section">Tracking</h2>
-  <div class="card">
-    <span class="activities" data-track-activities>
-      <NextRow label="Activities and goals" onclick={onactivities} />
-    </span>
+  <div class="orden-card">
+    <NextRow label="Activities and goals" data-track-activities onclick={onactivities} />
     <WeekRow />
     <SwitchRow label="Reminders" on={reminders.on} data-track-reminders onchange={(on: boolean) => reminders.set(on)} />
   </div>
   <h2 class="orden-section">Data</h2>
-  <div class="card" data-track-data>
+  <div class="orden-card" data-track-data>
     {#each DATA as one (one.id)}
       <button type="button" class="orden-row" data-track-keep={one.id} onclick={() => keep(one)}>{one.label}</button>
     {/each}
@@ -58,9 +56,6 @@
 </YouPage>
 
 <style>
-  .activities {
-    display: contents;
-  }
   .told {
     margin: var(--space-2) var(--space-1) 0;
     color: var(--muted-strong);

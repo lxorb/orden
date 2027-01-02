@@ -126,7 +126,7 @@
 
 {#if recent.length}
   <h2 class="orden-section">Latest</h2>
-  <ul class="recent orden-plain-list" aria-label="Latest blocks">
+  <ul class="orden-card orden-plain-list" aria-label="Latest blocks">
     {#each recent as piece (piece.span.id)}
       <li>
         <button
@@ -315,19 +315,7 @@
     stroke-width: 1.5;
     stroke-linecap: round;
   }
-  .recent {
-    flex: none;
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--card-radius);
-    background: var(--surface);
-    overflow: hidden;
-  }
-  .recent > :not(:first-child) {
-    box-shadow: inset 0 1px var(--line);
-  }
   .block {
-    --radius-row: 0px;
     gap: var(--space-3);
   }
   .at,

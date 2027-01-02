@@ -30,7 +30,7 @@
     {:else}
       <h2 class="orden-section">{group.label}</h2>
     {/if}
-    <ul class="card orden-plain-list" aria-label={group.label}>
+    <ul class="orden-card orden-plain-list" aria-label={group.label}>
       {#each group.list as place (place.key)}
         {@const rule = time.ruleFor(group.lane, place.key)}
         {@const named = group.lane === 'app' ? appName(place.key, place.name) : place.name}
