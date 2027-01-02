@@ -637,19 +637,30 @@ select option {
   border: 1px solid var(--card-edge);
   background: var(--box-ground, var(--page-ground, var(--bg)));
 }
-:is(.orden-box, .orden-flush) {
+:is(.orden-box, .orden-flush, .orden-card) {
   --row-head: calc(var(--radius-lg) - 1px);
   --row-foot: var(--row-head);
   border-radius: var(--radius-lg);
   overflow: clip;
 }
-:is(.orden-box, .orden-flush) :not(:first-child) {
+.orden-card {
+  --row-head: var(--card-radius);
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  border-radius: var(--card-radius);
+  background: var(--surface);
+}
+.orden-card > :not(:first-child) {
+  box-shadow: inset 0 1px var(--line);
+}
+:is(.orden-box, .orden-flush, .orden-card) :not(:first-child) {
   --row-head: 0px;
 }
-:is(.orden-box, .orden-flush) :not(:last-child) {
+:is(.orden-box, .orden-flush, .orden-card) :not(:last-child) {
   --row-foot: 0px;
 }
-:is(.orden-box :is(.orden-setting, .orden-action, .orden-edit-row), .orden-flush > *) {
+:is(.orden-box :is(.orden-setting, .orden-action, .orden-edit-row), .orden-flush > *, .orden-card .orden-row) {
   border-radius: var(--row-head) var(--row-head) var(--row-foot) var(--row-foot);
 }
 .orden-box > .orden-section {

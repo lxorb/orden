@@ -39,7 +39,7 @@
 
 <PhonePage data-track-activity-page title={shown?.name ?? 'Activity'} onmore={more} name="activity">
   {#if shown}
-    <div class="card">
+    <div class="orden-card">
       <label class="orden-row line">
         <span class="key">Name</span>
         <input
@@ -65,7 +65,7 @@
       {/if}
     </div>
     <h2 class="orden-section">Colour</h2>
-    <div class="card swatches" data-activity-colours>
+    <div class="orden-card swatches" data-activity-colours>
       <Swatches
         options={swatches}
         label="Colour"
@@ -75,7 +75,7 @@
       />
     </div>
     <h2 class="orden-section">Goals</h2>
-    <div class="card">
+    <div class="orden-card">
       {#each GOALS as goal (goal.per)}
         <button
           type="button"

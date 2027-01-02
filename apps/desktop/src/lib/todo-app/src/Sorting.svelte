@@ -10,7 +10,7 @@
 
 <PhonePage data-todo-sorting-page title={board ? 'Board view' : 'Sort and filter'} name="sorting">
   <h2 class="orden-section" id="todo-sort">Sort by</h2>
-  <div class="card" role="radiogroup" aria-labelledby="todo-sort">
+  <div class="orden-card" role="radiogroup" aria-labelledby="todo-sort">
     {#each SORTS as one (one)}
       <PickRow
         label={SORT_NAMES[one]}
@@ -22,7 +22,7 @@
   </div>
   {#if board}
     <h2 class="orden-section" id="todo-group">Columns</h2>
-    <div class="card" role="radiogroup" aria-labelledby="todo-group">
+    <div class="orden-card" role="radiogroup" aria-labelledby="todo-group">
       {#each GROUPINGS as one (one)}
         <PickRow
           label={GROUPING_NAMES[one]}
@@ -34,7 +34,7 @@
     </div>
   {/if}
   <h2 class="orden-section">Show</h2>
-  <div class="card">
+  <div class="orden-card">
     <SwitchRow
       label="Done todos"
       on={shown.showDone}
@@ -51,7 +51,7 @@
     onchange={(day: string) => shown.travel(day)}
   />
   <h2 class="orden-section" id="todo-label">Label</h2>
-  <div class="card" role="radiogroup" aria-labelledby="todo-label">
+  <div class="orden-card" role="radiogroup" aria-labelledby="todo-label">
     <PickRow label="All labels" on={label === null} data-todo-label="" onclick={() => shown.setLabel(null)} />
     {#each shown.labels as one (one)}
       <PickRow label={one} on={label === one} data-todo-label={one} onclick={() => shown.setLabel(one)} />

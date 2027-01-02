@@ -168,7 +168,7 @@ def every_screen_opens_and_closes() -> None:
     check(page.evaluate(there("[data-track=day]")), "Back from a sheet left the Day screen")
     page.press("[data-phone-you]")
     PHONE.stands("settings", SETTINGS)
-    page.press("[data-track-activities] button")
+    page.press("[data-track-activities]")
     PHONE.stands("activities", "[data-track-activities-page]")
     check(keys_top() is None, "Activities and goals raised the keyboard on its own")
     PHONE.closes("[data-track-activities-page]")
@@ -209,7 +209,7 @@ def stats_reach_every_page_whichever_way_the_phone_is_held() -> None:
                 "Number(document.querySelector('[data-track-total]')?.dataset.trackUntrackedMs) >= 3600000", "yesterday's untracked hour"
             )
             screen("stats", "[data-track-total]")
-            page.press("[data-track-places] button")
+            page.press("[data-track-places]")
             screen("where time went", f"{PLACES} [data-track-place]")
             PHONE.closes(PLACES)
             page.press("[data-track-range=year]")

@@ -40,15 +40,17 @@
 </script>
 
 <PhonePage {...rest} data-phone-you-page title="Settings" name="you">
-  <section class="card who" aria-label="Account">
-    <Avatar face={ownFace()} size={80} />
-    <span class="name">{account.known || account.unreached ? (account.name ?? 'Account') : 'Not signed in'}</span>
-    {#if account.known?.email}<span class="mail">{account.known.email}</span>{/if}
-    {#if account.unreached && !account.restoring}<span class="mail" role="status">Offline</span>{/if}
+  <section class="orden-card" aria-label="Account">
+    <div class="who">
+      <Avatar face={ownFace()} size={80} />
+      <span class="name">{account.known || account.unreached ? (account.name ?? 'Account') : 'Not signed in'}</span>
+      {#if account.known?.email}<span class="mail">{account.known.email}</span>{/if}
+      {#if account.unreached && !account.restoring}<span class="mail" role="status">Offline</span>{/if}
+    </div>
   </section>
   {#if account.user && account.statusShown}
     <h2 class="orden-section">Status</h2>
-    <div class="card" data-phone-status>
+    <div class="orden-card" data-phone-status>
       {#await statusChoice() then { default: StatusChoice }}
         <StatusChoice />
       {:catch}
@@ -57,7 +59,7 @@
     </div>
   {/if}
   <h2 class="orden-section">Appearance</h2>
-  <div class="card">
+  <div class="orden-card">
     <div class="line">
       <span>Mode</span>
       <Segmented
@@ -83,7 +85,7 @@
   </div>
   {@render children?.()}
   {#if !!account.user || !!after || !!onrefresh}
-    <div class="card">
+    <div class="orden-card">
       {@render after?.()}
       {#if onrefresh}
         <button type="button" class="orden-row" disabled={syncing} data-phone-sync onclick={sync}
@@ -97,7 +99,7 @@
       {/if}
     </div>
   {/if}
-  <div class="card">
+  <div class="orden-card">
     <NextRow label="Open source licences" onclick={() => (licences = true)} />
   </div>
   {#if licences !== null}
@@ -111,6 +113,8 @@
 
 <style>
   .who {
+    display: flex;
+    flex-direction: column;
     align-items: center;
     gap: var(--space-1);
     padding: var(--space-5) var(--space-4);
