@@ -11,6 +11,9 @@ focus   An element that loses the focus to nothing takes the keys back from its 
 dialog  A dialog of an embedded page (print, screen, passkey) stands in the window where the
         page is seen and not in its hidden one. Not on macOS as long as the page around it
         is in Alloy style, which has no place for such dialogs.
+press   A press goes by the pages that are shown now. Chromium reads anew where they lie when
+        a frame is handed in and not when it is shown: a frame that waited for the page it
+        shows left the old places for good, and no page heard a press.
 gone    The process of the page around an embedded page may end: the browser goes on
         (Chromium's own cure, in 160: drop both edits there).
 """
@@ -33,6 +36,7 @@ RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
 VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
 GRAPH = "components/performance_manager/performance_manager_tab_helper.cc"
 DIALOGS = "components/constrained_window/constrained_window_views.cc"
+PLACES = "components/viz/service/hit_test/hit_test_manager"
 
 FILES = {
     "cef_surface_embed.h": "cef/include/cef_surface_embed.h",
@@ -41,6 +45,45 @@ FILES = {
 }
 
 EDITS = [
+    (
+        PLACES + ".h",
+        "  // Keeps track of the number of submitted HitTestRegionLists. This allows the\n",
+        "  // The frame that brought the last new list of each surface, until that frame\n"
+        "  // is active.\n"
+        "  std::map<SurfaceId, uint32_t> awaiting_activation_;\n"
+        "\n"
+        "  // Keeps track of the number of submitted HitTestRegionLists. This allows the\n",
+    ),
+    (
+        PLACES + ".cc",
+        "  hit_test_region_lists_.erase(surface_id);\n",
+        "  hit_test_region_lists_.erase(surface_id);\n"
+        "  awaiting_activation_.erase(surface_id);\n",
+    ),
+    (
+        PLACES + ".cc",
+        "  auto& frame_index_map = search->second;\n"
+        "  for (auto it = frame_index_map.begin(); it != frame_index_map.end();) {\n",
+        "  // A list counts from now on and not since it was submitted: whoever\n"
+        "  // aggregated in between has read the one before it.\n"
+        "  auto awaiting = awaiting_activation_.find(surface_id);\n"
+        "  if (awaiting != awaiting_activation_.end() &&\n"
+        "      awaiting->second <= frame_index) {\n"
+        "    awaiting_activation_.erase(awaiting);\n"
+        "    ++submit_hit_test_region_list_index_;\n"
+        "  }\n"
+        "\n"
+        "  auto& frame_index_map = search->second;\n"
+        "  for (auto it = frame_index_map.begin(); it != frame_index_map.end();) {\n",
+    ),
+    (
+        PLACES + ".cc",
+        "    return false;\n"
+        "  ++submit_hit_test_region_list_index_;\n",
+        "    return false;\n"
+        "  ++submit_hit_test_region_list_index_;\n"
+        "  awaiting_activation_[surface_id] = frame_index;\n",
+    ),
     (
         DIALOGS,
         "  return guest_view::GuestViewBase::GetTopLevelWebContents(\n"
