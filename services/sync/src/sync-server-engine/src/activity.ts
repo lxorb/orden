@@ -9,8 +9,10 @@ import {
   now,
   objectBody,
   objectIn,
+  TOO_MANY_CHANGES,
   versionPerson,
   whoIs,
+  within,
 } from '../../sync-server/src/api'
 import { avatarIn } from './people/avatar'
 import { reachedNote } from './notes'
@@ -205,10 +207,11 @@ activity.post('/notes/:id/activity', async (context) => {
   const found = await reachedNote(context.env, context.get('who'), context.req.param('id'))
   if (!found) return context.json({ error: NO_SUCH_NOTE }, 404)
   if (!allows(found.space.role, 'write')) return context.json({ error: refusal('write') }, 403)
+  const by = whoIs(context.get('who'))
+  if (!(await within(context.env, 'tree-ops', by))) return context.json({ error: TOO_MANY_CHANGES }, 429)
   const body = await objectBody(context)
   const kind = body?.kind
   const { space_id: space, id: note } = found.note
-  const by = whoIs(context.get('who'))
   if (kind === 'ai') {
     const agent = deviceIn(textIn(body?.agent)?.slice(0, 200))
     if (!agent) return context.json({ error: 'say which agent' }, 400)

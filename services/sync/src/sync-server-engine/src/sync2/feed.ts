@@ -1,7 +1,6 @@
 import { FEED_PAGE, heldName, isEntryId, metaFromText, type FeedItem } from '@orden/sync-core'
 import { type Env, makerOf, webNoteIn } from '../../../sync-server/src/api'
 import { isPad } from '../spaces/pad-id'
-import { isProgram } from './device'
 import { KEPT, kindOfName } from './tree'
 import { prepareSpace } from './prepare'
 
@@ -17,7 +16,7 @@ interface Row {
   epoch_base: string | null
   hash: string
   size: number
-  by: string | null
+  own_device: string | null
   at: number
   folder: number
   pos: string | null
@@ -26,9 +25,12 @@ interface Row {
   guessed: number
 }
 type Fed = FeedItem & { own?: true }
-const CHANGED = `select * from (
+const CHANGED = `select x.*, case
+      when updated_by = ?5 or exists (select 1 from devices d where d.id = updated_by and d.user_id = ?4)
+      then updated_by end as own_device
+  from (
     select id, kind, folder_id as parent, name, deleted, seq, doc_seq, epoch, epoch_base, hash,
-           size, updated_by as by, updated_at as at, 0 as folder, pos, meta,
+           size, updated_by, updated_at as at, 0 as folder, pos, meta,
            case when ${webNoteIn('notes')} then ${makerOf('notes')} end as maker,
            maker_guessed as guessed
       from notes where space_id = ?1 and seq > ?2 and (name is not null or ${KEPT})
@@ -36,12 +38,13 @@ const CHANGED = `select * from (
     select id, 'folder', parent_id, name, deleted, seq, null, null, null, '', 0, updated_by,
            updated_at, 1, pos, meta, null, 0
       from folders where space_id = ?1 and seq > ?2
-  ) order by seq limit ?3`
+  ) x order by seq limit ?3`
 export async function feedPage(
   env: Env,
   spaceId: string,
   since: number,
   viewer: string,
+  device: string,
 ): Promise<{
   items: Fed[]
   cursor: number
@@ -51,10 +54,15 @@ export async function feedPage(
   index?: true
   owns: true
 }> {
-  let rows = await changedSince(env, spaceId, since)
+  const changed = () =>
+    env.DB.prepare(CHANGED)
+      .bind(spaceId, since, FEED_PAGE + 1, viewer, device)
+      .all<Row>()
+      .then(({ results }) => results)
+  let rows = await changed()
   if (rows.some((row) => row.name === null)) {
     await prepareSpace(env, spaceId)
-    rows = await changedSince(env, spaceId, since)
+    rows = await changed()
   }
   const whole = rows.slice(0, FEED_PAGE)
   const unnamed = whole.findIndex((row) => row.name === null)
@@ -74,12 +82,6 @@ export async function feedPage(
     ...(isPad(spaceId) ? {} : { index: true }),
     owns: true,
   }
-}
-function changedSince(env: Env, spaceId: string, since: number): Promise<Row[]> {
-  return env.DB.prepare(CHANGED)
-    .bind(spaceId, since, FEED_PAGE + 1)
-    .all<Row>()
-    .then(({ results }) => results)
 }
 function keptAway(row: Row): FeedItem {
   return {
@@ -105,7 +107,7 @@ function itemOf(row: Row, name: string): FeedItem {
     seq: row.seq,
     hash: row.hash,
     size: row.size,
-    by: isProgram(row.by) ? '' : (row.by ?? ''),
+    by: row.own_device ?? '',
     at: row.at,
   }
   if (row.pos !== null) item.pos = row.pos

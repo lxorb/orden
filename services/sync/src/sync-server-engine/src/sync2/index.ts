@@ -56,8 +56,10 @@ v2Spaces.get('/:space/feed', atLeast('read', 'space', 'the pad too'), async (con
   }
   await preparedSpace(context.env, space)
   if (space.role === 'owner') await mendedSpace(context.env, space)
-  const page = await feedPage(context.env, space.id, cursorIn(context.req.query('since')), whoIs(context.get('who')))
-  return answer(context, { ...page, device: await deviceOf(context) })
+  const device = await deviceOf(context)
+  const since = cursorIn(context.req.query('since'))
+  const page = await feedPage(context.env, space.id, since, whoIs(context.get('who')), device)
+  return answer(context, { ...page, device })
 })
 v2Spaces.post('/:space/index', atLeast('read', 'space'), async (context) => {
   const space = spaceOf(context)

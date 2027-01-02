@@ -56,7 +56,7 @@ const GONE: readonly Gone[] = [
   ['once_shared', IN_SPACES],
   ['space_blobs', IN_SPACES],
   ['published_notes', IN_SPACES],
-  ['note_activity', IN_SPACES],
+  ['note_activity', `${IN_SPACES} or (kind = 'ai' and by_user = ?1)`],
   ['folders', IN_SPACES],
   ['space_cursor', IN_SPACES],
   ['space_nicks', `${THEIRS} or ${IN_SPACES}`],
