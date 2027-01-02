@@ -286,9 +286,11 @@ jobs:
       - name: System dependencies
         if: runner.os == 'Linux' && steps.need.outputs.need != 'none'
         timeout-minutes: 25
-        run: |
-          bash scripts/ci-apt.sh --no-install-recommends libgtk-4-dev libdbus-1-dev cmake ninja-build
-          bash scripts/linux-cef.sh cef
+        run: bash scripts/ci-apt.sh --no-install-recommends libgtk-4-dev libdbus-1-dev cmake ninja-build
+
+      - name: The engine
+        if: steps.need.outputs.need != 'none'
+        run: bash scripts/linux-cef.sh cef
 
       - name: Frontend
         if: steps.need.outputs.need != 'none'
@@ -337,6 +339,7 @@ jobs:
           export LD_LIBRARY_PATH="$PWD/apps/desktop/src-tauri/target/debug${CEF_PATH:+:$CEF_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
           M=apps/desktop/src-tauri/Cargo.toml
           if [ "$RUNNER_OS" = Windows ]; then
+            export PATH="$CEF_PATH:$PATH"
             cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef -p winit-win32 --lib --bins --tests $NORUN
             [ -n "$NORUN" ] || cargo test --manifest-path $M -p 'orden*' -p tauri-runtime-cef --doc
           else

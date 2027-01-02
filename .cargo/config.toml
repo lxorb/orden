@@ -1,0 +1,2 @@
+[env]
+CEF_DOWNLOAD_URL = "/run/scripts/linux-cef.sh/cef"

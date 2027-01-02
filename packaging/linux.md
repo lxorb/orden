@@ -404,8 +404,7 @@ it. Nothing in the flake asks which branch it is on.
 The release build takes the program and the engine beside it out of the release `.deb`
 and runs them on nixpkgs' own GTK 4, NSS and the rest, with `autoPatchelfHook` and
 `wrapGAppsHook4`. The source build compiles
-Linux's manifest against nixpkgs' `cef-binary` moved to the version that manifest pins
-(`cefFor`), and ships that engine beside the program the same way. What follows about
+Linux's manifest against the engine that `packaging/engine.sha256` pins (`cefFor`), and ships that engine beside the program the same way. What follows about
 WebKitGTK is the history of the release build up to 0.16, when Linux moved to CEF. Up to 0.13 it wrapped the AppImage instead, which broke
 on NixOS: the AppImage's own libwayland-client and GLib do not match the system's
 Mesa and libglvnd (WebKit's web process aborts with `Could not create default EGL

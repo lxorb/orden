@@ -33,7 +33,6 @@ runs:
       run: |
         bash scripts/ci-apt.sh libgtk-4-dev libdbus-1-dev libnss3 cmake ninja-build patchelf xdg-utils squashfs-tools
 
-    - name: The CEF distribution
-      if: runner.os != 'macOS'
+    - name: The engine
       shell: bash
-      run: bash scripts/linux-cef.sh cef
+      run: bash scripts/linux-cef.sh cef ${{ inputs.target }}
