@@ -88,6 +88,9 @@ class Joining {
   get shown(): boolean {
     return this.step !== null && !this.aside
   }
+  get unopened(): boolean {
+    return !!this.held
+  }
   get covering(): boolean {
     return !!this.held?.link.here && this.held.at !== 'signing' && !this.aside
   }
