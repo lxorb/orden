@@ -16,7 +16,7 @@
     for (const [unit, of] of UNITS) {
       const count = Math.round(minutes / of)
       if (count && Math.abs(minutes / of - count) < 0.02)
-        return `${localNumber(count, { style: 'unit', unit, unitDisplay: 'long' })}: `
+        return localNumber(count, { style: 'unit', unit, unitDisplay: 'long' })
     }
     return ''
   }
@@ -26,8 +26,11 @@
       ? localDate(at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
       : when(at, 'medium')
   }
-  const left = ({ minutes, used }: LimitWindow) =>
-    `${minutes === null ? '' : lasting(minutes)}${localNumber(1 - used / 100, { style: 'percent', maximumFractionDigits: 0 })} left`
+  function left({ minutes, name, used }: LimitWindow): string {
+    const which = [minutes === null ? '' : lasting(minutes), name].filter(Boolean).join(', ')
+    const share = localNumber(1 - used / 100, { style: 'percent', maximumFractionDigits: 0 })
+    return `${which ? `${which}: ` : ''}${share} left`
+  }
 </script>
 
 <div class="limits">

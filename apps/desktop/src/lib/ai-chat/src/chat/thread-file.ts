@@ -131,7 +131,11 @@ const compactionOf = (value: unknown): Compaction | undefined =>
   isRecord(value) && isString(value.upTo) ? (value as unknown as Compaction) : undefined
 const isCount = (value: unknown) => value === null || isNumber(value)
 const isLimit = (value: unknown): value is LimitWindow =>
-  isRecord(value) && isNumber(value.used) && isCount(value.minutes) && isCount(value.resets)
+  isRecord(value) &&
+  isNumber(value.used) &&
+  isCount(value.minutes) &&
+  isCount(value.resets) &&
+  (value.name === undefined || isString(value.name))
 function partIn(value: unknown, elsewhere: boolean): Part | null {
   if (!isRecord(value)) return null
   const { kind, result, change, id, verb } = value
