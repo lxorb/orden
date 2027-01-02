@@ -10,6 +10,7 @@ case: official   the sample app as cef-builds.spotifycdn.com ships it
 
 The sample app and the engine are of one version, so nothing else differs.
 """
+import ctypes
 import functools
 import hashlib
 import http.server
@@ -154,6 +155,44 @@ def page(port, seconds):
     return None
 
 
+def renderers(port):
+    """The processes that run pages, as the engine names them."""
+    address = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json/version", timeout=5))["webSocketDebuggerUrl"]
+    socket = websocket.create_connection(address, timeout=30)
+    try:
+        return [one["id"] for one in call(socket, "SystemInfo.getProcessInfo")["processInfo"] if one["type"] == "renderer"]
+    finally:
+        socket.close()
+
+
+def confined(pid):
+    """What the system itself says about the sandbox of a process: whether it is in one, and the words for it."""
+    if sys.platform == "linux":
+        said = dict(line.split(":", 1) for line in pathlib.Path(f"/proc/{pid}/status").read_text().splitlines())
+        filters, inside = said["Seccomp"].strip(), len(said["NSpid"].split()) > 1
+        return filters == "2" and inside, f"seccomp {filters}, {'own' if inside else 'no own'} process namespace"
+    if sys.platform == "darwin":
+        answer = ctypes.CDLL("/usr/lib/libSystem.dylib").sandbox_check(pid, None, 0)
+        return answer == 1, f"sandbox_check {answer}"
+    return integrity(pid)
+
+
+def integrity(pid):
+    kernel, advapi = ctypes.WinDLL("kernel32", use_last_error=True), ctypes.WinDLL("advapi32", use_last_error=True)
+    kernel.OpenProcess.restype = ctypes.c_void_p
+    advapi.GetSidSubAuthority.restype = ctypes.POINTER(ctypes.c_uint32)
+    advapi.GetSidSubAuthorityCount.restype = ctypes.POINTER(ctypes.c_ubyte)
+    query_limited, token_query, token_integrity_level = 0x1000, 0x8, 25
+    process, token, size = ctypes.c_void_p(kernel.OpenProcess(query_limited, False, pid)), ctypes.c_void_p(), ctypes.c_uint32()
+    buffer = ctypes.create_string_buffer(256)
+    if not (process and advapi.OpenProcessToken(process, token_query, ctypes.byref(token))
+            and advapi.GetTokenInformation(token, token_integrity_level, buffer, len(buffer), ctypes.byref(size))):
+        raise ctypes.WinError(ctypes.get_last_error())
+    sid = ctypes.c_void_p.from_buffer(buffer)
+    level = advapi.GetSidSubAuthority(sid, advapi.GetSidSubAuthorityCount(sid)[0] - 1)[0]
+    return level <= 0x1000, f"integrity level {level:#x}"  # Low; an ordinary program has 0x2000.
+
+
 def main():
     platform, version, case, out = sys.argv[1:]
     out = pathlib.Path(out)
@@ -179,10 +218,10 @@ def main():
     if sys.platform == "linux":
         app.chmod(0o755)
         command += ["--ozone-platform=x11"]
-        if "CHROME_DEVEL_SANDBOX" in os.environ:  # The path of a chrome-sandbox that belongs to root.
-            (app.parent / "chrome-sandbox").unlink(missing_ok=True)
-        else:
-            command += ["--no-sandbox"]
+        # As a package installs it: the engine's own helper, which belongs to root and runs as root.
+        helper = app.parent / "chrome-sandbox"
+        subprocess.run(["sudo", "chown", "root:root", str(helper)], check=True)
+        subprocess.run(["sudo", "chmod", "4755", str(helper)], check=True)
     print(*command)
     env = {**os.environ, "LD_LIBRARY_PATH": str(app.parent)}
     log = open(out / "app.log", "wb")
@@ -205,6 +244,11 @@ def main():
         names = ("kFrameUrl", "kVideoDecoderName", "kIsPlatformVideoDecoder", "kAudioDecoderName", "kIsPlatformAudioDecoder", "kRendererName")
         report["decoders"] = [{n[1:]: one[n] for n in names[1:] if n in one} for one in call.players.values()]
         report["asked"] = {"platform": platform, "version": version, "case": case}
+        found = [confined(pid) for pid in renderers(port)]
+        report["sandbox"] = [words for _, words in found]
+        print("sandbox of the pages:", *report["sandbox"], sep="\n  ")
+        if not found or not all(right for right, _ in found):
+            sys.exit("a page runs outside the sandbox")
         shot = call(socket, "Page.captureScreenshot", format="png")
         import base64
         (out / "page.png").write_bytes(base64.b64decode(shot["data"]))
