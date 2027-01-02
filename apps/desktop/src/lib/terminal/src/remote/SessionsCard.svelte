@@ -1,9 +1,10 @@
 <script lang="ts">
   import CircleStop from 'lucide/dist/esm/icons/circle-stop.mjs'
+  import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
   import { Icon } from '../../../glyphs/src/api'
-  import { agoShort } from '../../../ui-controls/src/api'
-  import { longPress, menu, prompt } from '../../../ui-kit/src/api'
+  import { agoShort, Glyph } from '../../../ui-controls/src/api'
+  import { longPress, menu, prompt, UnreadDot } from '../../../ui-kit/src/api'
   import { region } from '../../../platform/src/api'
   import { held, type HeldRow, tabOf } from './held.svelte'
   import { remote } from './hosts.svelte'
@@ -71,9 +72,9 @@
 {#snippet state(here: boolean, elsewhere: boolean, last: number)}
   {#if here || elsewhere}
     {@const said = here ? 'Open' : 'Open elsewhere'}
-    <span class="dot" class:is-here={here} role="img" aria-label={said}></span>
+    <span class="state" role="img" aria-label={said}><UnreadDot hollow={!here} /></span>
   {:else if last > 0}
-    <small>{agoShort(last, region())}</small>
+    <small class="orden-row-meta">{agoShort(last, region())}</small>
   {/if}
 {/snippet}
 
@@ -95,9 +96,15 @@
             <Icon icon={null} fallback={TERMINAL_MARKS[terminalMark(row.shell, row.program)]} />
           </span>
           <span class="orden-one-line">{name}</span>
-          {#if row.host !== null && row.name !== null}<small class="orden-one-line">{machine(row.host)}</small>{/if}
+          {#if row.host !== null && row.name !== null}<small class="orden-row-meta orden-one-line"
+              >{machine(row.host)}</small
+            >{/if}
         </button>
-        {#if row.ended}<small>Ended</small>{:else}{@render state(row.open, row.watched, row.last)}{/if}
+        {#if row.ended}<small class="orden-row-meta">Ended</small>{:else}{@render state(
+            row.open,
+            row.watched,
+            row.last,
+          )}{/if}
         <button
           class="orden-glyph more"
           title="More"
@@ -105,9 +112,7 @@
           aria-haspopup="menu"
           onclick={(event) => more(event, row)}
         >
-          <svg viewBox="0 0 13 13"
-            ><circle cx="3" cy="6.5" r="1" /><circle cx="6.5" cy="6.5" r="1" /><circle cx="10" cy="6.5" r="1" /></svg
-          >
+          <Glyph node={Ellipsis} />
         </button>
       </div>
     {/each}
@@ -152,27 +157,11 @@
     position: absolute;
     inset: 0;
   }
+  .state {
+    display: flex;
+  }
   .more {
     position: relative;
     z-index: 1;
-  }
-  small {
-    color: var(--muted);
-    font-size: var(--text-xs);
-    white-space: nowrap;
-  }
-  .more svg {
-    fill: currentColor;
-    stroke: none;
-  }
-  .dot {
-    flex: none;
-    width: 8px;
-    height: 8px;
-    border: 1.5px solid var(--accent);
-    border-radius: 50%;
-  }
-  .dot.is-here {
-    background: var(--accent);
   }
 </style>
