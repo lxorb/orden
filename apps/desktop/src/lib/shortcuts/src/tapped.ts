@@ -19,7 +19,7 @@ function listenForTaps(target: Window): () => void {
   const taps = new DoubleTap()
   const end = new AbortController()
   const on = (type: string, run: (event: Event) => void) =>
-    target.addEventListener(type, run, { capture: true, passive: true, signal: end.signal })
+    target.addEventListener(type, run, { capture: type !== 'keyup', passive: true, signal: end.signal })
   const key = (type: 'keydown' | 'keyup', run: (event: KeyboardEvent) => void) =>
     on(type, (event) => {
       if (!fromPage(event)) run(event as KeyboardEvent)
