@@ -1,4 +1,4 @@
-"""newer-chromium.py <chromium/src>: CEF's own patches, where Chromium is newer than the one that
+"""newer-chromium.py <cef>: CEF's own patches, where Chromium is newer than the one that
 CEF was made for. Runs before CEF applies them. Delete what is here with the next CEF.
 
 Chromium 156.0.8078.159 took a change of milestone 160 over, which one patch of CEF does not fit.
@@ -6,7 +6,7 @@ This is that part of it as CEF has it for 160 (its branch 8195)."""
 import pathlib
 import sys
 
-PATCH = "cef/patch/patches/chrome_browser_dialogs_widget.patch"
+PATCH = "patch/patches/chrome_browser_dialogs_widget.patch"
 OLD = """\
 @@ -190,9 +190,20 @@ void NativeWebContentsModalDialogManagerViews::HostChanged(
    if (host_) {

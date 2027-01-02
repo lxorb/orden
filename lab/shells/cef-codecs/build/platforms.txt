@@ -1,1 +1,2 @@
 macosarm64
+# Chromium .159, second start: CEF applies its patches right after the checkout.

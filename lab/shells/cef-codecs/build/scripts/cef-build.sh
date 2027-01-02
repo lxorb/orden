@@ -246,6 +246,12 @@ fetch() {
   curl -fsSL --retry 6 --retry-all-errors -o "$WORK/automate-git.py" "$CEF_RAW/tools/automate/automate-git.py"
   checkout_depot_tools
 
+  # The clone that automate-git.py would make; it takes this one, as it is at the commit, and
+  # applies the patches in it as soon as Chromium is there.
+  git clone -q https://github.com/chromiumembedded/cef.git "$WORK/cef"
+  git -C "$WORK/cef" checkout -q "$CEF_COMMIT"
+  "$PY" "$ROOT/scripts/newer-chromium.py" "$WORK/cef"
+
   if [[ "${CEF_PGO:-true}" == true ]]; then pgo="--with-pgo-profiles"; fi
   # CEF's own checkout tool: CEF at the commit, the Chromium of CEF_VERSION (without its git history,
   # which saves tens of GB) and Chromium's hooks (clang, rust...). It would also
@@ -271,7 +277,6 @@ fetch() {
   if restore_objects; then objects=true; fi
 
   if [[ "$CEF_DECODERS" == system ]]; then "$PY" "$ROOT/system-decoders.py" "$SRC"; fi
-  "$PY" "$ROOT/scripts/newer-chromium.py" "$SRC"
   # A page as an element of another one.
   "$PY" "$ROOT/scripts/before-gn.py" "$SRC" "$ROOT/../../cef-embed/engine/patch.py"
 

@@ -24,6 +24,7 @@ platform_prepare() {
   free_disk_windows
   use_roomiest_drive
   git config --global core.longpaths true
+  git config --global core.autocrlf false # CEF's patches and Chromium's files have to end their lines alike.
   if ! command -v zstd > /dev/null; then choco install zstandard -y --no-progress; fi
   ensure_visual_studio
 }
