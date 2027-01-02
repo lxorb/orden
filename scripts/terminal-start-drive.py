@@ -169,8 +169,8 @@ def at_home(app: App) -> None:
     app.eval("orden.workspace.newTab(); return true")
     app.until("return document.querySelector('[data-new-here]') !== null || null")
     app.eval(
-        "document.querySelector('[data-new-here]').dispatchEvent("
-        "new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true, cancelable: true })); return true"
+        "const wheel = document.querySelector('[data-new-here]'); wheel.focus();"
+        " wheel.dispatchEvent(new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true, cancelable: true })); return true"
     )
     front = "const ws = orden.workspace; const tab = ws.tabs.find((one) => one.id === ws.activeTabId && one.kind === 'terminal');"
     tab = app.until(f"{front} return tab?.id ?? null")
