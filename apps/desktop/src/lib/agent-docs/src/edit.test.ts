@@ -2,7 +2,7 @@ import { providePort, wholeText } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { changeNote, editNote, PATIENCE, writeNote } from './edit'
 import { readNote } from './read'
-import { SHOWN_FOR } from './presence'
+import { type Agent, SHOWN_FOR } from './presence'
 import { SCRATCHPAD_TAB } from './desk'
 import { DocError } from './problem'
 import { deskOpen, deskWith, type Pane, undoAgent } from './test-desk'
@@ -18,7 +18,7 @@ function deadlineIn(ms: number): AbortSignal {
   return due.signal
 }
 let made = 0
-function anAgent(name = 'Claude Code') {
+function anAgent(name = 'Claude Code'): Agent {
   made++
   return { id: `agent-${String(made)}`, name }
 }
@@ -100,11 +100,14 @@ describe('an edit to an open note', () => {
     await expect(writeNote(desk, anAgent(), PLAN, 'after', revOf('before'))).rejects.toThrow('no room')
     expect(panes['plan.md']!.text).toBe('before')
   })
-  test('shows the agent’s caret where it wrote, gone after a few seconds', async () => {
+  test('shows a caret only for a chat in Orden, where it wrote, gone after a few seconds', async () => {
     vi.useFakeTimers()
     try {
       const { pane, edit } = onPlan('one two')
-      await edit([{ at: { quote: 'one' }, replace: 'uno' }], anAgent('Codex'))
+      await edit([{ at: { quote: 'two' }, replace: 'dos' }], anAgent('Over MCP'))
+      expect(pane.text).toBe('one dos')
+      expect(pane.agents).toEqual([])
+      await edit([{ at: { quote: 'one' }, replace: 'uno' }], { ...anAgent('Codex'), thread: 'chat' })
       expect(pane.agents.map((one) => [one.name, one.head])).toEqual([['Codex', 3]])
       pane.type(0, '>> ')
       expect(pane.agents[0]?.head).toBe(6)

@@ -1,4 +1,3 @@
-import { portOf } from '@orden/contracts'
 import { type InWords, type Peer, setAgents } from '@orden/editor'
 import { accentColour, accentFor } from '../../theme/src/api'
 import type { NoteDoc } from '../../documents/src/api'
@@ -24,13 +23,8 @@ function numberOf(id: string): number {
   for (const character of id) sum = (sum * 31 + (character.codePointAt(0) ?? 0)) % 1_000_003
   return -1 - sum
 }
-export function showAgent(
-  note: InWords<NoteDoc>,
-  agent: Agent,
-  at: number,
-  scheme: 'dark' | 'light',
-  tabs: readonly string[],
-): void {
+export function showAgent(note: InWords<NoteDoc>, agent: Agent, at: number, scheme: 'dark' | 'light'): void {
+  if (!agent.thread) return
   const here = shown.get(note) ?? follow(note)
   const was = here.carets.get(agent.id)
   if (was) clearTimeout(was.timer)
@@ -47,8 +41,6 @@ export function showAgent(
     }, SHOWN_FOR),
   })
   announce(note, here)
-  const writes = portOf('agents.writes')
-  if (writes.ok) writes.value.wrote(agent.id, tabs)
 }
 function follow(note: InWords<NoteDoc>): Note {
   const here: Note = {

@@ -1,4 +1,4 @@
-import { overWhy, STOPPED, unreadWords } from '@orden/contracts'
+import { overWhy, portOf, STOPPED, unreadWords } from '@orden/contracts'
 import type { ChangeSet, InWords } from '@orden/editor'
 import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
@@ -128,7 +128,9 @@ function changeOpen(
   if (!track.begun && !note.draft && kept !== text) return 'keep'
   track.catchUp(open)
   const changes = track.land(track.making(planned.edits, agent.thread), open)
-  showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme(), desk.tabsShowing(open))
+  showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme())
+  const writes = portOf('agents.writes')
+  if (writes.ok) writes.value.wrote(agent.id, desk.tabsShowing(open))
   return answer(note, open.live.text.toString(), planned, changes)
 }
 async function changeClosed(asked: Asked): Promise<NoteEdited | null> {
