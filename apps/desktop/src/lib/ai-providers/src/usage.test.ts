@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const asked = vi.hoisted(() => {
   const answer: unknown = null
@@ -41,24 +41,41 @@ describe('reading the usage', () => {
     asked.calls = []
   }
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'performance'], now: Date.parse('2026-11-12T12:00:00Z') })
     asked.answer = null
     await anew()
   })
+  afterEach(() => vi.useRealTimers())
   async function told(account: typeof work | typeof codex, answer: unknown) {
     asked.answer = answer
-    return await usage.look(account, true)
+    return await usage.look(account)
   }
   test('finds every window the program tells, with what is used and when it starts anew', async () => {
     const both = { rate_limits: { ...CLAUDE.rate_limits, five_hour: { utilization: 130, resets_at: null } } }
     const week = { minutes: 10_080, used: 92, resets: Date.parse('2026-11-14T05:59:59.826962+00:00') }
     expect(await told(work, both)).toEqual([{ minutes: 300, used: 100, resets: null }, week])
     expect(await told(work, CLAUDE)).toEqual([week])
-    const model_scoped = [{ display_name: 'Opus', utilization: 70, resets_at: null }, { display_name: 'Haiku' }]
-    const opus = { name: 'Opus', minutes: 10_080, used: 70, resets: null }
-    expect(await told(work, { rate_limits: { ...CLAUDE.rate_limits, model_scoped } })).toEqual([week, opus])
+    const used = (utilization: number) => ({ utilization, resets_at: null })
+    const only = (name: string, used: number) => ({ name, minutes: 10_080, used, resets: null })
+    const models = {
+      model_scoped: [{ display_name: 'Opus', ...used(70) }, { display_name: 'Haiku' }],
+      seven_day_opus: used(69),
+      seven_day_sonnet: used(20),
+    }
+    expect(await told(work, { rate_limits: { ...CLAUDE.rate_limits, ...models } })).toEqual([
+      week,
+      only('Opus', 70),
+      only('Sonnet', 20),
+    ])
     expect(await told(codex, CODEX)).toEqual([
       { minutes: 300, used: 71, resets: 1_800_000_000_000 },
       { minutes: 10_080, used: 34, resets: 1_800_400_000_000 },
+    ])
+    const primary = { usedPercent: 100, windowDurationMins: 10_080, resetsAt: null }
+    const rateLimitsByLimitId = { codex: { primary }, fast: { limitName: 'Fast', primary }, other: { primary } }
+    expect(await told(codex, { rateLimits: { primary: null }, rateLimitsByLimitId })).toEqual([
+      only('Fast', 100),
+      only('other', 100),
     ])
   })
   test('finds none where the program says there are none, and nothing to show where it says neither', async () => {
@@ -69,7 +86,7 @@ describe('reading the usage', () => {
   })
   test('asks the program of that account and keeps its limits for that sign-in alone, and only while it lasts', async () => {
     asked.answer = CLAUDE
-    await usage.look(work, true)
+    await usage.look(work)
     const home = ai.logins[work.id]?.split('/')[1]
     expect(asked.calls).toEqual([{ command: 'ai_cli_usage', args: { tool: 'claude-code', home } }])
     expect(home).toHaveLength(36)
@@ -79,28 +96,35 @@ describe('reading the usage', () => {
     await anew()
     expect(usage.of(work.id)).toBeUndefined()
   })
-  test('asks again only after a while unless pressed', async () => {
+  test('asks a program once at a time, and whoever asks meanwhile gets that answer', async () => {
     asked.answer = CLAUDE
-    await usage.look(work)
-    await usage.look(work)
+    const both = await Promise.all([usage.look(work), usage.look(work)])
     expect(asked.calls).toHaveLength(1)
-    await usage.look(work, true)
+    expect(both[0]).toEqual(both[1])
+    await usage.look(work)
     expect(asked.calls).toHaveLength(2)
   })
+  test('shows no figure past its reset, and none that is hours old', async () => {
+    const soon = { utilization: 100, resets_at: '2026-11-12T12:02:00Z' }
+    await told(work, { rate_limits: { ...CLAUDE.rate_limits, five_hour: soon } })
+    expect(usage.of(work.id)?.map((one) => one.used)).toEqual([100, 92])
+    vi.setSystemTime('2026-11-12T12:03:00Z')
+    expect(usage.of(work.id)?.map((one) => one.used)).toEqual([92])
+    vi.setSystemTime('2026-11-12T15:00:00Z')
+    expect(usage.of(work.id)).toBeUndefined()
+  })
   test('that fails leaves no older figure behind', async () => {
-    asked.answer = CLAUDE
-    await usage.look(work, true)
-    asked.answer = new Error('offline')
-    expect(await usage.look(work, true)).toBeNull()
+    await told(work, CLAUDE)
+    expect(await told(work, new Error('offline'))).toBeNull()
     expect(usage.of(work.id)).toBeNull()
   })
   test('finds no limits for an API key, and none it could tell for a plan whose program does not say', async () => {
-    expect(await usage.look({ id: 'anthropic', kind: 'anthropic' }, true)).toEqual([])
-    expect(await usage.look({ id: 'gemini-cli', kind: 'gemini-cli' }, true)).toBeNull()
+    expect(await usage.look({ id: 'anthropic', kind: 'anthropic' })).toEqual([])
+    expect(await usage.look({ id: 'gemini-cli', kind: 'gemini-cli' })).toBeNull()
     expect(asked.calls).toEqual([])
     asked.answer = new Error('chatgpt authentication required')
     const out = 'Logged in using an API key - sk-'
     asked.standing = { program: '/bin/codex', code: 0, out, err: '', timedOut: false }
-    expect(await usage.look(codex, true)).toEqual([])
+    expect(await usage.look(codex)).toEqual([])
   })
 })

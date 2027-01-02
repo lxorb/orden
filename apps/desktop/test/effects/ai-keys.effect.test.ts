@@ -3,8 +3,9 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { added, NONE } from '../../src/lib/ai-providers/src/accounts'
 import { ai } from '../../src/lib/ai-providers/src/store.svelte'
 import AiPane from '../../src/lib/ai-sidebar/src/AiPane.svelte'
-import { settle } from './settle'
+import { pass, settle } from './settle'
 
+const SIGNED_IN = { program: '/bin/claude', code: 0, out: '{"loggedIn":true}', err: '', timedOut: false }
 const world = vi.hoisted(() => ({
   asked: [] as { command: string; args: unknown }[],
   keys: new Map<string, string>(),
@@ -15,6 +16,8 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     world.asked.push({ command, args })
+    if (command === 'ai_cli_usage') return new Promise((_, fail) => setTimeout(fail, 30_000))
+    if (command === 'ai_cli_status') return Promise.resolve(SIGNED_IN)
     return command === 'chatgpt_sign_in' ? world.signedIn : Promise.resolve(null)
   },
 }))
@@ -82,6 +85,18 @@ test('Remove takes the key and the copies of a damaged secrets file with it', as
   await settle()
   expect(world.keys.size).toBe(0)
   expect(world.asked.map((one) => one.command)).toContain('secret_copies_forget')
+})
+test('a program that never tells its limits is asked every five minutes, not without end', async () => {
+  vi.useFakeTimers()
+  try {
+    await open('claude-code')
+    await pass(28 * 60_000)
+    await settle()
+    expect(document.querySelector('[data-account]')!.textContent).toContain('Limits: Could not be read')
+    expect(world.asked.filter((one) => one.command === 'ai_cli_usage')).toHaveLength(6)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 test('one account is the default, and Make default moves it', async () => {
   await open('claude-code', 'codex')

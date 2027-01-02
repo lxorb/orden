@@ -27,7 +27,6 @@ import {
   type Provider,
   type Session,
   steers,
-  usage,
   type Whole,
 } from '../../../ai-providers/src/api'
 import { messagesOf, picturesOf, sizeOf, summarized } from './summing'
@@ -229,7 +228,6 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
         if (said.limit) {
           const until = said.limit.until ?? (heard.limit?.state === 'reached' ? heard.limit.until : null)
           heard.limit = { ...said.limit, until }
-          usage.stale(live.session.opening.login)
           pen.limited(heard.limit)
         }
         if (said.trouble) heard.trouble = said.trouble

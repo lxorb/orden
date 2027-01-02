@@ -37,7 +37,7 @@ export async function status(provider: Provider | null, thread: Thread | null): 
 export async function usage(panel: Panel, thread: Thread): Promise<void> {
   const { provider } = panel
   const { ai, localCli, UNREAD, usage } = await providers()
-  const limits = provider ? await usage.look(provider, true) : []
+  const limits = provider ? await usage.look(provider) : []
   const account = ai.accounts.length > 1 ? ai.accounts.find((one) => one.id === provider?.id) : null
   if (account) await planOf(account)
   const { spent } = thread
