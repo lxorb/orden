@@ -1,0 +1,42 @@
+name: web-lab-e play, one Mac
+
+# One short job: page/play.html in the macOS engine of an earlier run.
+on:
+  push:
+    branches: [web-lab-e]
+    paths: [".github/workflows/web-lab-e-play-mac.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  play:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: play-media
+          path: lab/shells/cef-codecs/page/media
+          run-id: 53262473137
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: cef-distrib-macosarm64
+          path: engine
+          run-id: 52624486000
+          github-token: ${{ github.token }}
+      - run: python -m pip install -q websocket-client
+      - env:
+          PLAY_PAGE: play.html
+        run: |
+          version=$(cut -d+ -f1 lab/shells/cef-codecs/build/CEF_VERSION)
+          python lab/shells/cef-codecs/play.py macosarm64 $version "engine/*_minimal.tar.bz2" out/exact
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: own-macosarm64, path: out, retention-days: 30 }

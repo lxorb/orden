@@ -100,6 +100,24 @@ async function source(video) {
   return media
 }
 
+// A WAV file of silence.
+function wave(samples) {
+  const view = new DataView(new ArrayBuffer(44 + samples * 2))
+  const words = [0x52494646, 0, 0x57415645, 0x666d7420]
+  words.forEach((word, i) => view.setUint32(i * 4, word))
+  view.setUint32(4, 36 + samples * 2, true)
+  view.setUint32(16, 16, true)
+  view.setUint16(20, 1, true)
+  view.setUint16(22, 1, true)
+  view.setUint32(24, 48000, true)
+  view.setUint32(28, 96000, true)
+  view.setUint16(32, 2, true)
+  view.setUint16(34, 16, true)
+  view.setUint32(36, 0x64617461)
+  view.setUint32(40, samples * 2, true)
+  return view.buffer
+}
+
 const tests = {
   // Every picture at its time, and the last one too.
   async 'plays to the last picture'() {
@@ -234,14 +252,26 @@ const tests = {
     return answers.join('; ')
   },
 
-  // To the sample: as long as it was, and each tone where it was.
+  // To the sample: as long as it was, and each tone where it was. Our engine cannot on macOS:
+  // it has to say so at once, and the next sound must still decode.
   async 'decodeAudioData'() {
     const context = new OfflineAudioContext(2, 48000, 48000)
-    const sound = await context.decodeAudioData(await (await fetch('media/tones.m4a')).arrayBuffer())
-    const wave = sound.getChannelData(0)
+    const data = await (await fetch('media/tones.m4a')).arrayBuffer()
+    const start = performance.now()
+    let refused
+    const sound = await context.decodeAudioData(data).catch((error) => void (refused = error))
+    if (refused) {
+      const text = `refused after ${Math.round(performance.now() - start)} ms with ${refused.name}`
+      need(navigator.userAgentData.platform === 'macOS', text)
+      need(refused.name === 'EncodingError' && performance.now() - start < 1000, text)
+      const next = await context.decodeAudioData(wave(4800))
+      need(next.length === 4800, `${next.length} samples of the next sound`)
+      return `${text}; the next sound decodes`
+    }
+    const values = sound.getChannelData(0)
     const starts = []
-    for (let i = 0, last = -48000; i < wave.length; i++) {
-      if (Math.abs(wave[i]) > 0.1) {
+    for (let i = 0, last = -48000; i < values.length; i++) {
+      if (Math.abs(values[i]) > 0.1) {
         if (i - last > 24000) starts.push(i % 48000)
         last = i
       }
