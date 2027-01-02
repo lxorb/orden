@@ -21,6 +21,7 @@ export {
   rememberRoles,
   roleAsked,
   roleOf,
+  sharedName,
   sharedWithYou,
   shareAsk,
   shareThisFile,

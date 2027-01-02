@@ -224,9 +224,13 @@
     flex-direction: column;
     gap: var(--space-4);
     width: 100%;
-    max-width: 1100px;
+    --most: 1100px;
+    max-width: var(--most);
     margin: 0 auto;
     padding: var(--space-5);
+  }
+  .page > :global([data-time-now]) {
+    margin-inline-end: max(0px, var(--corner-room) - var(--space-1) - max(0px, (100cqw - var(--most)) / 2));
   }
   .bar {
     display: flex;

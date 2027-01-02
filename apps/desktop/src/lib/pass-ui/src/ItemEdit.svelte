@@ -124,7 +124,7 @@
   }}
   {onkeydown}
 >
-  <div class="head">
+  <div class="head orden-tab-head">
     <Shed label="Cancel" onclick={cancel} />
     <h2 class="heading orden-title orden-one-line">{isNew ? 'New item' : 'Edit item'}</h2>
     <div class="place">
@@ -214,7 +214,9 @@
     display: flex;
     align-items: center;
     gap: var(--space-2);
-    padding: var(--space-3) var(--space-4);
+    --head-start: var(--space-4);
+    --head-end: var(--space-4);
+    padding-block: var(--space-3);
   }
   .heading {
     flex: 1;

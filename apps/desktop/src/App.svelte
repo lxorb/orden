@@ -882,6 +882,7 @@
 <style>
   main {
     --leave-size: 30px;
+    --corner-row: min(var(--corner-start), var(--header-height));
     padding-top: var(--menu-bar);
     display: flex;
     flex-direction: column;
@@ -1007,7 +1008,7 @@
     --leave-size: var(--touch-target);
   }
   main.cornered {
-    --corner-room: var(--leave-size);
+    --corner-room: calc(var(--space-2) + var(--leave-size));
   }
   .fab {
     position: absolute;

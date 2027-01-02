@@ -72,7 +72,7 @@
 
 <div class="board" class:bare data-todos-board>
   {#if !bare}
-    <header class="bar">
+    <header class="bar orden-tab-head">
       <div class="orden-chips"><Filters {shown} /></div>
       <div class="adder"><Adder {shown} /></div>
     </header>
@@ -189,7 +189,9 @@
     flex-wrap: wrap;
     gap: var(--space-2) var(--space-3);
     align-items: center;
-    padding: var(--space-2) var(--space-3);
+    --head-start: var(--space-3);
+    --head-end: var(--space-3);
+    padding-block: var(--space-2);
     border-bottom: 1px solid var(--line);
   }
   .adder {

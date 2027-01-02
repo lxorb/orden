@@ -1,5 +1,5 @@
 from playwright.sync_api import Page
-from harness import Drive
+from harness import Drive, experimental_on, floats_clear
 from kit import DESK
 from tabs_kit import WS, front_is, opened, tab, tree
 
@@ -16,6 +16,14 @@ WHOLE = """
 LAYOUT = f"JSON.stringify([{WS}.panes.frame, {WS}.panel, [...document.querySelectorAll('.tab .label')].map((one) => one.textContent.trim())])"
 BAR = "document.querySelector('.bar')?.classList.contains('shown')"
 SCREEN = "window.ordenApp.fullscreen.on"
+UNSAVED = "window.ordenApp.workspace.openUnsaved"
+KINDS = {
+    "a note with its find bar": f"{WS}.activate({WS}.tabs[0].id)",
+    "the questions to the AI": f"{WS}.openChat()",
+    "the settings": f"{WS}.openSettings()",
+    "the time": f"{UNSAVED}('time', JSON.stringify({{ view: 'day' }}), 'Time')",
+    "the todos": f"{UNSAVED}('view', JSON.stringify({{ builtin: 'todos' }}), 'Todos')",
+}
 def fills(page: Page, what: str) -> None:
     page.keyboard.press("Shift+F11")
     DRIVE.wait_for(page, f"{FILLED} && {WHOLE}", what)
@@ -73,4 +81,21 @@ def full_screen_from_a_tab(page: Page) -> None:
         page.locator('button.leave[aria-label="Leave fullscreen"]').wait_for(state="attached")
         page.keyboard.press("F11")
         DRIVE.wait_for(page, f"!{SCREEN} && {BACK}", "F11 to leave full screen")
+@DRIVE.part(viewport={"width": 480, "height": 700})
+def every_head_leaves_the_corner_free(page: Page) -> None:
+    opened(DRIVE, page, "Plan")
+    experimental_on(page)
+    for kind, opens in KINDS.items():
+        page.evaluate(f"async () => void (await {opens})")
+        page.evaluate(f"() => window.ordenApp.fullscreen.enter({WS}.panes)")
+        page.locator('button.leave[aria-label="Leave fullscreen"]').wait_for()
+        if kind.endswith("find bar"):
+            page.locator(".cm-content:visible").first.click()
+            page.keyboard.press("Control+f")
+            page.locator(".findbar").wait_for()
+        DRIVE.settled(page)
+        covered = floats_clear(page)
+        DRIVE.check(not covered, f"{kind}: {'; '.join(covered)}")
+        page.evaluate("() => window.ordenApp.fullscreen.leave()")
+        DRIVE.wait_for(page, f"!{SCREEN}", f"{kind} to give the screen back")
 raise SystemExit(DRIVE.play("the tab fills the window and gives it back"))

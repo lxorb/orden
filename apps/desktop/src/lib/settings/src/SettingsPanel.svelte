@@ -302,7 +302,7 @@
 
 <div bind:this={sheet} class="sheet" class:phone={stacked} bind:clientWidth={width} role="region" aria-label="Settings">
   {#if stacked && !settings.listing && !paged}
-    <header class="bar">
+    <header class="bar orden-tab-head">
       <BackButton onback={() => (settings.listing = true)}>
         <svg class="orden-mirror" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5" /></svg>
       </BackButton>
@@ -934,6 +934,10 @@
     flex: none;
     margin-bottom: var(--space-5);
   }
+  .phone nav > :global(.search) {
+    width: auto;
+    margin-inline-end: var(--corner-room);
+  }
   .group,
   .rows {
     display: flex;
@@ -1346,7 +1350,8 @@
     align-items: center;
     gap: var(--space-half);
     height: var(--touch-row);
-    padding: 0 var(--space-and-half);
+    --head-start: var(--space-and-half);
+    --head-end: var(--space-and-half);
     border-bottom: 1px solid var(--line);
     background: var(--bg);
   }

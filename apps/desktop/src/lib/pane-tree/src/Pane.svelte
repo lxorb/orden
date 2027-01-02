@@ -492,7 +492,7 @@
 
 <style>
   .pane {
-    --head-room: 0px;
+    --head-room: var(--corner-room);
     position: relative;
     flex: 1;
     min-width: 0;

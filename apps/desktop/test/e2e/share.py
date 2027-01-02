@@ -299,6 +299,23 @@ def left_by_a_newer_build(page) -> None:
     page.context.route(f"{WORKER.origin}/", lambda route: old(route, {"content_type": "text/html", "body": entry}))
 
 
+NARROW = {"viewport": {"width": 480, "height": 700}}
+HEAD_APART = """() => {
+  const box = (one) => one.getBoundingClientRect()
+  const corner = box(document.querySelector('[data-back-home], .guest-corner button.who'))
+  const head = document.querySelector('.chat-tab .head')
+  const middle = (one) => (one.top + one.bottom) / 2
+  return [...head.querySelectorAll('.mark, .name, button')].filter((one) => one.checkVisibility()).flatMap((one) => {
+    const at = box(one)
+    const told = []
+    if (at.left < corner.right - 0.5 && at.right > corner.left + 0.5) told.push('lies under the corner')
+    if (at.left < box(head).left - 0.5 || at.right > box(head).right + 0.5) told.push('leaves the head')
+    if (Math.abs(middle(at) - middle(corner)) > 1.5) told.push(`stands ${middle(at) - middle(corner)} px off the line`)
+    return told.map((words) => `${one.getAttribute('aria-label') ?? one.className} ${words}`)
+  })
+}"""
+
+
 def posts(page, other, words: str) -> None:
     page.locator(".chat-tab .main .composer .cm-content").click()
     page.keyboard.type(words)
@@ -343,6 +360,14 @@ def drawings_and_chats(browser) -> None:
         bare(reader)
         reader.reload()
         posts(reader, owner, f"hello from {name}")
+        for size in (kit.DESK, NARROW, kit.PHONE):
+            at = WORKER.follows(browser, WORKER.link(token, space, row["file_id"]), session, **size)
+            at.locator(".chat-tab .head .people").wait_for()
+            at.locator("[data-back-home]" if session else ".guest-corner").wait_for()
+            DRIVE.settled(at)
+            wrong = at.evaluate(HEAD_APART)
+            DRIVE.check(not wrong, f"{name} at {at.viewport_size}: {wrong}")
+            at.context.close()
 
 
 def tree(page) -> list[str]:

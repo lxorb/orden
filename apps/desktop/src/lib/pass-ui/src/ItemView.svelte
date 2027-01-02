@@ -156,7 +156,7 @@
 </script>
 
 <article class="item" aria-label={content.title} in:fade={{ duration: dur(120) }}>
-  <header class="head">
+  <header class="head orden-tab-head">
     {#if stepped}
       <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {/if}
@@ -297,7 +297,9 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3);
-    padding: var(--space-4) var(--space-4) var(--space-3);
+    --head-start: var(--space-4);
+    --head-end: var(--space-4);
+    padding-block: var(--space-4) var(--space-3);
   }
   .acts {
     display: flex;

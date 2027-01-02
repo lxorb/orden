@@ -9,7 +9,7 @@
   import SpaceList from './SpaceList.svelte'
   import { spacePicker } from './space-picker.svelte'
   import { SpaceTyping } from '../../space-pick/src/api'
-  import { sharedWithYou } from '../../sharing/src/api'
+  import { sharedName, sharedWithYou } from '../../sharing/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { type Space, workspace } from '../../workspace/src/api'
 
@@ -30,7 +30,7 @@
   function aboutShared(event: MouseEvent, item: SharedItem) {
     const run = closing(() => sharedWithYou.leave(item))
     menu.show('names', event, [{ label: 'Remove from your list', icon: LogOut, danger: true, run }], {
-      title: item.name,
+      title: sharedName(item),
     })
   }
   const typing = new SpaceTyping(choose)
@@ -91,14 +91,14 @@
         {#each group.items as item (item.id)}
           <RowMore
             on={workspace.showingShared(item.id)}
-            title={item.name}
+            title={sharedName(item)}
             choose={closing(() => sharedWithYou.open(item))}
             about={(event: MouseEvent) => aboutShared(event, item)}
           >
             <span class="orden-badge is-quiet" aria-hidden="true">
               <FileMark mark={fileMark(item.path)} />
             </span>
-            <span class="orden-row-label">{item.name}</span>
+            <span class="orden-row-label">{sharedName(item)}</span>
             <SharedMark label="Shared with you" />
           </RowMore>
           {#if sharedWithYou.mayMake(item)}

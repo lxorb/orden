@@ -63,7 +63,7 @@
   <Gate icon={Link} title="Secure links" line="No secure links yet" />
 {:else}
   <section class="links" aria-label="Secure links" data-scrolls>
-    <header class="head">
+    <header class="head orden-tab-head">
       <h2 class="orden-title">Secure links</h2>
       <button class="orden-chip" type="button" disabled={doing.busy || expired === 0} onclick={sweep}
         >Remove all expired links</button
@@ -105,6 +105,8 @@
     gap: var(--space-3);
   }
   .head {
+    --head-start: 0px;
+    --head-end: 0px;
     display: flex;
     align-items: center;
     justify-content: space-between;

@@ -152,6 +152,9 @@ body {
   font-size: var(--text-xs);
   font-weight: var(--weight-strong);
 }
+.orden-tab-head {
+  padding-inline: calc(var(--head-start) + var(--corner-start)) calc(var(--head-end) + var(--corner-room));
+}
 .orden-faces {
   flex: none;
   display: inline-flex;
