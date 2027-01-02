@@ -3,6 +3,7 @@
   "layer": "shell",
   "dependsOn": [
     "contracts",
+    "camera",
     "editor",
     "platform",
     "protect-ui",

@@ -56,7 +56,7 @@
   import { PATTERN_ICONS } from './templates'
   import PagesSlot from './PagesSlot.svelte'
   import PagesZoom from './PagesZoom.svelte'
-  import { ctrlWheelZoom, heldGestures, NOTCH, pinching, wheelEase } from '../../camera/src/api'
+  import { cameraWheel, heldGestures, NOTCH, pinching } from '../../camera/src/api'
   import {
     type Asked,
     type Hit,
@@ -579,11 +579,11 @@
     if (inks) glass.scrollTo({ ...store.scroller, behavior: 'instant' })
     else store.scrolled(glass.scrollLeft, glass.scrollTop)
   }
-  function onwheel(event: WheelEvent) {
-    if (!event.ctrlKey && !event.metaKey) return
-    event.preventDefault()
-    if (!pinching()) store.glideAt(pointing.screenAt(event), ctrlWheelZoom(event), wheelEase(event))
-  }
+  const wheels = (node: HTMLElement) =>
+    cameraWheel(node, {
+      scrolls: 'engine',
+      zoom: (event, by, ease) => store.glideAt(pointing.screenAt(event), by, ease),
+    })
   let pinched: { point: Point; apart: number; scale: number } | null = null
   function between({ touches: [one, other] }: TouchEvent) {
     if (!one || !other) return null
@@ -696,7 +696,7 @@
   onpointerover={({ pointerType }) => (penNear ||= pointerType === 'pen')}
   onpointerout={({ pointerType, buttons }) => (penNear &&= pointerType !== 'pen' || buttons !== 0)}
   onpointerleave={(event) => pointing.gone(event.pointerType === 'mouse')}
-  {onwheel}
+  {@attach wheels}
   {@attach tabKeys(
     () => focused,
     keyed,

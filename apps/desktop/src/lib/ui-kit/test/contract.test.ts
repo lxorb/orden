@@ -17,7 +17,6 @@ import {
   siteOfIcon,
   takesTint,
   walkableRows,
-  wheelPixels,
   writtenIcon,
 } from '../src/api'
 import { Meter } from '../src/late'
@@ -114,11 +113,4 @@ test('a meter says its share in whole percent, and is full past its limit', () =
   const shown = (share: number) => render(Meter, { props: { label: 'Storage', share } }).body
   expect(shown(0.256)).toMatch(/role="progressbar" aria-label="Storage".*aria-valuenow="26".*width: 25\.6%/s)
   expect(shown(1.4)).toMatch(/aria-valuenow="100".*width: 100%/s)
-})
-describe('a wheel', () => {
-  test('that counts lines or pages is read in pixels', () => {
-    expect(wheelPixels({ deltaX: 2, deltaY: -3, deltaMode: 1 })).toEqual({ x: 80, y: -120 })
-    expect(wheelPixels({ deltaY: 1, deltaMode: 2 }, 600)).toEqual({ x: 0, y: 600 })
-    expect(wheelPixels({ deltaY: 7 })).toEqual({ x: 0, y: 7 })
-  })
 })
