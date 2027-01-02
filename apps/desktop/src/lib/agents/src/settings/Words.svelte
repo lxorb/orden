@@ -26,7 +26,7 @@
   }
 </script>
 
-<div class="orden-setting words">
+<div class="words">
   {#if words.length}
     <div class="list">
       {#each words as word (word)}
@@ -37,7 +37,7 @@
     </div>
   {/if}
   <input
-    class="orden-field is-value add"
+    class="orden-field is-value"
     type="text"
     {placeholder}
     aria-label={placeholder}
@@ -51,17 +51,10 @@
 </div>
 
 <style>
-  .words {
-    row-gap: var(--space-2);
-  }
+  .words,
   .list {
-    flex: 1 0 100%;
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-  }
-  .words > .add {
-    flex: 1;
-    inline-size: auto;
   }
 </style>

@@ -205,7 +205,7 @@ def an_agent_gets_what_is_granted(page: Any) -> None:
     DRIVE.check(not {"browser.reader", "browser.storage"} & scopes(), f"no tabs still grants {sorted(scopes())}")
     page.locator(".agents .back").click()
     page.locator(".agents .agent", has_text="Claude Code").click()
-    field = page.locator(".agents h3:text-is('Sites') + .orden-box .add")
+    field = page.locator(".agents h3:text-is('Sites') + .orden-box input")
     field.fill("https://login.bank2.example/sign-in?next=/")
     field.press("Enter")
     sites = "window.agentsFake.agents.find((one) => one.id === 'claude-code').sites"

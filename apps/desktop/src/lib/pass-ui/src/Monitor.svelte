@@ -116,9 +116,11 @@
           {/if}
         </button>
         {#if flag === 'compromised' && !pass.settings.checkBreaches}
-          <button class="orden-button check" type="button" onclick={turnOn}>Check</button>
+          <div class="orden-acts"><button class="orden-button" type="button" onclick={turnOn}>Check</button></div>
         {:else if flag === 'compromised' && wrong}
-          <button class="orden-chip check" type="button" onclick={() => void check()}> Try again </button>
+          <div class="orden-acts">
+            <button class="orden-chip" type="button" onclick={() => void check()}>Try again</button>
+          </div>
         {/if}
       </div>
     {/each}
@@ -230,10 +232,6 @@
   }
   .press :global(.chevron) {
     color: var(--muted);
-  }
-  .check {
-    margin-bottom: var(--space-3);
-    align-self: flex-start;
   }
   .dark {
     max-width: 40rem;
