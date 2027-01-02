@@ -62,7 +62,8 @@ jobs:
       - name: Get Chromium's FFmpeg and the names that Electron's library exports
         run: |
           mkdir -p src/third_party/ffmpeg free
-          curl -fsSL "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+archive/$FFMPEG.tar.gz" | tar -xzm -C src/third_party/ffmpeg
+          curl -fsSL --retry 6 --retry-all-errors -o ffmpeg.tar.gz "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+archive/$FFMPEG.tar.gz"
+          tar -xzmf ffmpeg.tar.gz -C src/third_party/ffmpeg
           curl -fsSL -o free.zip "https://github.com/electron/electron/releases/download/v$ELECTRON/ffmpeg-v$ELECTRON-${{ matrix.target }}.zip"
           7z x -y -ofree free.zip >/dev/null
           llvm-readobj --coff-exports free/ffmpeg.dll | sed -n 's/^ *Name: //p' | tr -d '\r' > exports.txt
