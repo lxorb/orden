@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { FileRef } from '@orden/chats'
+  import { whenQuiet } from '../../../platform/src/api'
   import { pixelRatio } from '../../../ui-controls/src/api'
   import { isVideo, stretched } from './media'
   import { previewAnew } from './prepare'
@@ -24,20 +25,21 @@
   $effect(() => {
     if (!image || !blurred) return
     const { hash } = file
-    let resting: ReturnType<typeof setTimeout> | undefined
+    const rested = whenQuiet(() => (needed = hash), RESTS)
     const seen = new IntersectionObserver((entries) => {
-      clearTimeout(resting)
-      if (entries.at(-1)?.isIntersecting) resting = setTimeout(() => (needed = hash), RESTS)
+      if (entries.at(-1)?.isIntersecting) rested()
+      else rested.cancel()
     })
     seen.observe(image)
     return () => {
-      clearTimeout(resting)
+      rested.cancel()
       seen.disconnect()
     }
   })
 </script>
 
 <img
+  class="orden-cover"
   {src}
   alt=""
   draggable="false"
@@ -49,12 +51,3 @@
   bind:clientWidth
   bind:clientHeight
 />
-
-<style>
-  img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-</style>

@@ -2,9 +2,13 @@ import type { Message } from '@orden/chats'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 import { menu, viewport } from '../../../ui-kit/src/api'
-import type { Sheet } from './message-menu'
 import { conversation } from './seed'
 
+interface Sheet {
+  show: (event: MouseEvent, message: Message) => void
+  point: (event: PointerEvent) => void
+  acting: () => string | null
+}
 const MessageSheet = (await import('./MessageSheet.svelte')).default
 let shown: ReturnType<typeof mount> | undefined
 afterEach(() => {
@@ -16,9 +20,7 @@ afterEach(() => {
 async function held() {
   vi.spyOn(viewport, 'touch', 'get').mockReturnValue(true)
   const { page, theirs: message } = await conversation()
-  const sheet = mount(MessageSheet, { target: document.body, props: { page } }) as {
-    show: (event: MouseEvent, message: Message) => void
-  }
+  const sheet = mount(MessageSheet, { target: document.body, props: { page } }) as Sheet
   shown = sheet
   const row = document.body.appendChild(document.createElement('div'))
   const show = () => {

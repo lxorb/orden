@@ -59,6 +59,7 @@
   {:else if found && !broken}
     <span class="mark" aria-hidden="true">
       <img
+        class="orden-cover"
         src={found}
         data-ink={inkOf(found, !tab.inPrivate)}
         alt=""
@@ -103,12 +104,6 @@
     width: var(--icon-md);
     height: var(--icon-md);
     flex: none;
-  }
-  img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
   .quiet {
     opacity: 0.8;

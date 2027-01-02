@@ -48,8 +48,15 @@
     <span class="mark quiet"><Icon icon={worn} {tint} fallback={MARKS[shown]} /></span>
   {/await}
 {:else if favicon && !broken}
-  <span class="mark picture" aria-hidden="true">
-    <img src={favicon} data-ink={inkOf(favicon)} alt="" draggable="false" onerror={() => (broken = true)} />
+  <span class="mark" aria-hidden="true">
+    <img
+      class="orden-cover"
+      src={favicon}
+      data-ink={inkOf(favicon)}
+      alt=""
+      draggable="false"
+      onerror={() => (broken = true)}
+    />
   </span>
 {:else}
   <span class="mark" class:quiet={chosen === null || takesTint(chosen)}>
@@ -69,11 +76,5 @@
   }
   .quiet {
     opacity: 0.8;
-  }
-  .picture img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
   }
 </style>

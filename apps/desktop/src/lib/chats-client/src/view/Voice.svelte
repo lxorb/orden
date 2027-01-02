@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { elapsed, heldWhileShown } from '../../../platform/src/api'
+  import { elapsed, heldWhileShown, onceAFrame } from '../../../platform/src/api'
   import type { FileRef } from '@orden/chats'
   import { WAVE_BARS } from '@orden/chats/limits'
   import { drags, type Grip, message as errorWords } from '../../../ui-kit/src/api'
@@ -27,13 +27,13 @@
   $effect(() => {
     if (!playing || dragging) return
     heldWhileShown(() => {
-      let frame = 0
+      const next = onceAFrame(() => follow())
       const follow = () => {
         at = audio?.currentTime ?? 0
-        frame = requestAnimationFrame(follow)
+        next()
       }
       follow()
-      return () => cancelAnimationFrame(frame)
+      return () => next.cancel()
     })
   })
   function toggle() {
