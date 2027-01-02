@@ -6,11 +6,11 @@ import { graphPoint, screenPoint, zoomed } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-test('the module stands on its own imports nothing at all, so the published site script carries it without a barrel', () => {
+test('the module stands on its own and imports nothing from outside itself, so the published site script can carry it', () => {
   const imports = walk(SRC, code).flatMap((file) => [
     ...readFileSync(file, 'utf8').matchAll(/^import .* from '([^']+)'/gm),
   ])
-  expect(imports.map((found) => found[1])).toEqual([])
+  expect(imports.flatMap(([, from = '']) => (from.startsWith('./') ? [] : from))).toEqual([])
 })
 describe('a camera', () => {
   test('finds the plane point under the screen and keeps it there through a zoom', () => {

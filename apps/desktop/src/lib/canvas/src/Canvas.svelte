@@ -5,7 +5,6 @@
     dragged as draggedPaths,
     dropOver,
     frontTakes,
-    hear,
     isTreeDrag,
     tabKeys,
     together,
@@ -28,16 +27,14 @@
   import CanvasFar from './CanvasFar.svelte'
   import {
     type Camera,
-    ctrlWheelZoom,
+    cameraWheel,
     graphPoint,
     heldGestures,
-    pinching,
     settledTurn,
     snapped,
     turned,
     turnOf,
     unsnapped,
-    wheelEase,
     zoomed,
   } from '../../camera/src/api'
   import { actualSize, canvasMenu, isPdfFile, put, run, writeText } from './actions'
@@ -101,7 +98,7 @@
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
-  import { freeScroll, holdFreeScroll } from './free-scroll'
+  import { holdFreeScroll } from './touchpad'
 
   const { tab, focused }: { tab: Tab; focused: boolean } = $props()
   const store = untrack(() => new CanvasStore(tab))
@@ -122,7 +119,6 @@
   let term = $state('')
   let looking = $state<string | null>(null)
   const camera = $derived(store.camera)
-  let wheelFrom: Camera | null = null
   const STILL_AFTER = 180
   let moving = $state(false)
   let still = $state(true)
@@ -397,7 +393,14 @@
   $effect(() => {
     const element = host
     if (!element) return
-    const unheard = hear(element, { wheel: onWheel }, { passive: false })
+    const unheard = cameraWheel(element, {
+      scrolls: (dx, dy) => store.pan(dx, dy),
+      zoom: (event, by, ease) => store.motion.zoom({ ...pointing.screenAt(event), width, height }, by, ease),
+      back: () => {
+        const from = camera
+        return () => store.look(from)
+      },
+    })
     const unpinch = heldGestures(
       element,
       (at, by) => {
@@ -492,21 +495,6 @@
     }
   }
   $effect(() => holdFreeScroll())
-  function onWheel(event: WheelEvent) {
-    event.preventDefault()
-    const held = event.ctrlKey || event.metaKey
-    if (held && pinching()) return
-    const notched = !held && freeScroll.notched(event)
-    if (notched && !wheelFrom) wheelFrom = camera
-    if (freeScroll.flipped && wheelFrom) store.look(wheelFrom)
-    if (!notched) wheelFrom = null
-    if (held || notched) {
-      store.motion.zoom({ ...pointing.screenAt(event), width, height }, ctrlWheelZoom(event), wheelEase(event))
-      return
-    }
-    const by = freeScroll.wheel(event)
-    store.pan(-by.x, -by.y)
-  }
   function onDoubleClick(event: MouseEvent) {
     if (touchMultiTapAt > 0 && event.timeStamp - touchMultiTapAt < 300) return
     if (tools.which !== 'select') return

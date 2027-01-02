@@ -1,3 +1,5 @@
+export { FreeScroll, freeScroll } from './free-scroll'
+export { cameraWheel, WheelGesture } from './wheel'
 export { Motion, notchedWheel, wheelEase } from './motion'
 export {
   type Camera,
