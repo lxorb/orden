@@ -1,0 +1,56 @@
+name: web-lab-e sandbox
+
+# One short job after the other: play.py finds the pages in the sandbox, and fails without it.
+# Linux has no engine of ours yet, there it is CEF's own, which plays no H.264.
+on:
+  push:
+    branches: [web-lab-e]
+    paths: [".github/workflows/web-lab-e-sandbox.yml"]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sandbox:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { platform: linux64, runner: ubuntu-24.04, engine: official }
+          - { platform: linuxarm64, runner: ubuntu-24.04-arm, engine: official }
+          - { platform: windows64, runner: windows-2025, engine: "engine/*_minimal.tar.bz2" }
+          - { platform: windowsarm64, runner: windows-11-arm, engine: "engine/*_minimal.tar.bz2" }
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    defaults: { run: { shell: bash } }
+    env:
+      WRAP: ${{ startsWith(matrix.platform, 'linux') && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: media, path: lab/shells/cef-codecs/page/media, run-id: 53258155758, github-token: "${{ github.token }}" }
+      - if: startsWith(matrix.platform, 'windows')
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: "cef-distrib-${{ matrix.platform }}", path: engine, run-id: 52622927469, github-token: "${{ github.token }}" }
+      - run: python -m pip install -q websocket-client==1.9.0
+      - if: startsWith(matrix.platform, 'linux')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libgtk-3-0t64 libpango-1.0-0
+      - name: In the sandbox, then without it
+        run: |
+          version=$(cut -d+ -f1 lab/shells/cef-codecs/build/CEF_VERSION)
+          eval "$WRAP" python lab/shells/cef-codecs/play.py ${{ matrix.platform }} $version '"${{ matrix.engine }}"' out/in > in.log 2>&1 || true
+          PLAY_FLAGS=--no-sandbox eval "$WRAP" python lab/shells/cef-codecs/play.py ${{ matrix.platform }} $version '"${{ matrix.engine }}"' out/open > open.log 2>&1 && { cat open.log; exit 1; }
+          echo "== with"; grep -v "^ *[\"{}\]]" in.log | tail -20
+          echo "== without"; tail -12 open.log
+          grep -q "sandbox of the pages" in.log
+          if grep "outside the sandbox" in.log; then exit 1; fi
+          grep -q "a page runs outside the sandbox" open.log
