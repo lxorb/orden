@@ -13,9 +13,7 @@ function watched<T>(load: () => Promise<T>, missed: () => void): { fetch: () => 
   let last: Promise<T> | null = null
   const ask = door(() => {
     tries++
-    const loading = reloading.wanted(load, key)
-    loading.catch((error: unknown) => reloading.knows(error))
-    return loading
+    return reloading.wanted(load, key)
   }, anotherTry)
   const fetch = () => {
     const fetching = ask()

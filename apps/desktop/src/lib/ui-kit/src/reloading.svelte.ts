@@ -141,7 +141,7 @@ class Reloading {
   loose = $state(false)
   private due = $state(false)
   private tried = $state(false)
-  private readonly strays = new SvelteSet<unknown>()
+  private readonly strays = new SvelteSet<object>()
   private readonly pressedFor = new WeakSet()
   private leaving = false
   private settled: (() => Promise<boolean>) | null = null
@@ -165,12 +165,9 @@ class Reloading {
   get shown(): boolean {
     return this.loose || (this.offered && this.strays.size > 0)
   }
-  knows(error: unknown): boolean {
-    this.strays.delete(error)
-    return unloaded(error)
-  }
-  strayed(one: unknown): void {
-    this.strays.add(one)
+  failed(one: object, heard: boolean): void {
+    if (heard) this.strays.delete(one)
+    else this.strays.add(one)
     if (this.settled) this.missed(this.settled)
   }
   async own<T>(load: () => Promise<T>): Promise<T> {
@@ -179,7 +176,7 @@ class Reloading {
       this.strays.delete(load)
       return one
     } catch (error) {
-      if (this.knows(error)) this.strayed(load)
+      if (unloaded(error)) this.failed(load, false)
       if (error instanceof CodeLate) void error.comes.then((came) => came && this.strays.delete(load))
       throw error
     }
@@ -250,6 +247,7 @@ class Reloading {
     }
   }
   arrived(key: object): void {
+    this.strays.delete(key)
     this.waiting.delete(key)
     this.pressedFor.delete(key)
     if (this.waiting.size) this.look()
@@ -293,7 +291,7 @@ class Reloading {
         'vite:preloadError': ({ payload }) => {
           if (!unloaded(payload)) return
           if (isNative) void missedAlive(payload)
-          this.strayed(payload)
+          this.missed(settled)
         },
         unhandledrejection: (event) => {
           if (event.reason === DROPPED) event.preventDefault()
@@ -340,7 +338,7 @@ class Reloading {
   }
 }
 export const reloading = new Reloading()
-const twice = <T>(load: () => Promise<T>) => door(load, (error) => reloading.knows(error))
+const twice = <T>(load: () => Promise<T>) => door(load, unloaded)
 function withdrawable<T>(coming: Promise<T>, typed = false): Promise<T> {
   let uncover = (): void => undefined
   const release = typed ? holdKeys() : undefined
@@ -364,11 +362,9 @@ providePort('shell.part', async (load, asked) => {
   const told = asked || reloading.byHand
   const tries = twice(load)
   const fetch = () => (asked ? reloading.wanted(tries, key) : codeInTime(tries()))
-  let lost: unknown
+  let missed = false
   const ended = () => {
-    if (!lost) return
-    reloading.knows(lost)
-    reloading.arrived(key)
+    if (missed) reloading.arrived(key)
   }
   for (;;)
     try {
@@ -380,16 +376,13 @@ providePort('shell.part', async (load, asked) => {
         ended()
         throw error
       }
-      reloading.knows(lost)
-      lost = error
-      if (asked) reloading.knows(error)
-      else reloading.strayed(error)
+      missed = true
+      if (!asked) reloading.failed(key, reloading.tells(error, hearers))
       const again = new Promise<void>((go, stop) => {
         const drop = () => stop(DROPPED)
         if (asked && key !== press) drop()
         else reloading.missing(key, go, asked, drop, told)
       })
-      if (!asked && reloading.tells(error, hearers)) reloading.knows(error)
       const comes = error instanceof CodeLate ? [error.comes] : []
       await (asked ? again : Promise.race([again, pause(AGAIN_BY_ITSELF), ...comes]))
     }
