@@ -106,7 +106,7 @@
   primary={{ label: 'Continue', disabled: !connected, onclick: () => setup.next('ai') }}
   quiet={{ label: 'Skip', onclick: () => setup.next('ai') }}
 >
-  <div class="o-list rise">
+  <div class="orden-flush o-list rise">
     {#each offered as one (one.id)}
       {@render row(one, signInKind(one.id) ? 'Sign in' : 'Connect', () => signIn(one.id))}
     {/each}
@@ -126,7 +126,7 @@
   {#if more.others}
     <div class="o-pane pane-in">
       <SearchField of={more} label="Connect your AI" />
-      <div class="o-list more">
+      <div class="orden-flush o-list more">
         {#each more.found as one (one.id)}
           {#if one.baseUrl}
             {@render row(one, 'Connect', () => connect(one))}

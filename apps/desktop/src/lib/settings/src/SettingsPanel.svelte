@@ -335,7 +335,7 @@
         {#each GROUPS as group (group.name)}
           <section class="group">
             <h2 class="over">{group.name}</h2>
-            <div class="rows">
+            <div class="rows" class:orden-flush={stacked}>
               {#each group.items as item (item.id)}
                 <button
                   class="item orden-row is-tall"
@@ -1377,13 +1377,10 @@
   }
   .sheet.phone .rows {
     border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
     background: var(--surface);
-    overflow: clip;
   }
   .sheet.phone .item {
     position: relative;
-    border-radius: 0;
     color: var(--text);
   }
   .sheet.phone .item .glyph {
