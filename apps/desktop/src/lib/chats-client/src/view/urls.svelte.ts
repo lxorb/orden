@@ -1,10 +1,11 @@
 import type { FileRef } from '@orden/chats'
 import type { LargePicture } from '@orden/contracts'
 import { giveOut } from '../../../downloads/src/api'
+import type { Made } from '../files.svelte'
 import { isVideo } from './media'
 import { store } from './source.svelte'
 
-export const fileUrl = (chat: string, hash: string): string | null => store().files.url(chat, hash)
+export const fileUrl = (chat: string, hash: string, made?: Made): string | null => store().files.url(chat, hash, made)
 export const largeOf = (chat: string, file: FileRef): LargePicture => ({
   name: file.name,
   film: isVideo(file),
