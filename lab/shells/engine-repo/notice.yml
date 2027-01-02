@@ -13,6 +13,9 @@ permissions:
 
 concurrency: notice
 
+# With pipefail, which the default shell does not have.
+defaults: { run: { shell: bash } }
+
 jobs:
   notice:
     if: github.ref == 'refs/heads/main'

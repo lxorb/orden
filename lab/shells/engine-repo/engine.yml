@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+# With pipefail, which the default shell does not have.
+defaults: { run: { shell: bash } }
+
 jobs:
   plan:
     if: github.ref == 'refs/heads/main'
