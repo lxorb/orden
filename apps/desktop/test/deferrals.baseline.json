@@ -105,7 +105,6 @@
   "apps/desktop/src/lib/session/src/slot.ts": 1,
   "apps/desktop/src/lib/settings/src/SettingsPanel.svelte": 1,
   "apps/desktop/src/lib/share-sheet/src/shown.ts": 1,
-  "apps/desktop/src/lib/sharing/src/joining.svelte.ts": 1,
   "apps/desktop/src/lib/showcase/src/home-page.ts": 5,
   "apps/desktop/src/lib/sidebar/src/SyncNotice.svelte": 1,
   "apps/desktop/src/lib/sidebar/src/Tree.svelte": 5,
