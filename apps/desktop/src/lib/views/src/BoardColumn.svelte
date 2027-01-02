@@ -43,7 +43,7 @@
     flex: 0 1 auto;
     min-height: 0;
     overflow-y: auto;
-    overscroll-behavior: contain;
+    overscroll-behavior-y: contain;
     padding: 0 var(--space-2);
   }
   .cards {
