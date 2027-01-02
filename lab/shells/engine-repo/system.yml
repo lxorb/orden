@@ -1,0 +1,83 @@
+name: One system
+
+# Builds the engine of one system, checks it on a runner without a graphics card, and publishes
+# it as a release of its own. Everything is handed on inside this run.
+on:
+  workflow_call:
+    inputs:
+      platform: { type: string, required: true }
+      runner: { type: string, required: true }
+      key: { type: string, required: true }
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    permissions: { contents: read, actions: write, id-token: write, attestations: write }
+    concurrency: engine-${{ inputs.platform }}
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: ${{ inputs.platform }}
+      runner: ${{ inputs.runner }}
+      key: ${{ inputs.key }}
+      variables: CEF_DECODERS=system
+      attest: true
+
+  check:
+    needs: build
+    runs-on: ${{ fromJSON('{"linux64":"ubuntu-24.04","linuxarm64":"ubuntu-24.04-arm","windows64":"windows-2025","windowsarm64":"windows-11-arm","macosarm64":"macos-15","macosx64":"macos-15-intel"}')[inputs.platform] }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    env:
+      WRAP: ${{ startsWith(inputs.platform, 'linux') && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }}
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with: { python-version: "3.13" }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: clips, path: check/page/media }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: "cef-${{ inputs.platform }}-${{ inputs.key }}", path: engine }
+      - run: python -m pip install -q websocket-client==1.9.0
+      - if: startsWith(inputs.platform, 'linux')
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg xvfb libnss3 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libgbm1 libasound2t64 libxkbcommon0 libxcomposite1 libxdamage1 libxrandr2 libgtk-3-0t64 libpango-1.0-0
+      - name: Every format
+        run: |
+          version=$(cut -d+ -f1 build/CEF_VERSION)
+          eval "$WRAP" python check/play.py ${{ inputs.platform }} "$version" "engine/*_minimal.tar.bz2" out/formats
+      - name: Every picture and every tone at its time
+        env: { PLAY_PAGE: play.html }
+        run: |
+          version=$(cut -d+ -f1 build/CEF_VERSION)
+          eval "$WRAP" python check/play.py ${{ inputs.platform }} "$version" "engine/*_minimal.tar.bz2" out/exact
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "checked-${{ inputs.platform }}", path: out, retention-days: 30 }
+
+  # Waits for the reviewer of the environment. The release is a draft until all of it is there,
+  # and cannot be changed afterwards (immutable releases, a setting of the repository).
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions: { contents: write, actions: read, attestations: read }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PLATFORM: ${{ inputs.platform }}
+      KEY: ${{ inputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: "cef-${{ inputs.platform }}-${{ inputs.key }}", path: assets }
+      - if: "!startsWith(inputs.platform, 'linux')"
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: "cef-symbols-${{ inputs.platform }}-${{ inputs.key }}", path: assets }
+      - run: bash build/publish.sh assets

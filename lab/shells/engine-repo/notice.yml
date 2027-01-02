@@ -1,0 +1,34 @@
+name: Notice
+
+# Opens an issue for a version that our engine does not have yet (build/notice.py), once each.
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency: notice
+
+jobs:
+  notice:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: python3 build/notice.py build/CEF_VERSION "$RUNNER_TEMP/found"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue list --state all --limit 1000 --json title --jq '.[].title' > "$RUNNER_TEMP/told"
+          for file in "$RUNNER_TEMP"/found/*; do
+            [[ -f $file ]] || continue
+            title=$(head -n 1 "$file")
+            if grep -qxF -- "$title" "$RUNNER_TEMP/told"; then continue; fi
+            tail -n +2 "$file" | gh issue create --title "$title" --body-file -
+          done

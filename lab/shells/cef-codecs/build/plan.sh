@@ -9,6 +9,7 @@ cd "$(git rev-parse --show-toplevel)"
 
 made_from=(
   lab/shells/cef-codecs/build/CEF_VERSION
+  lab/shells/cef-codecs/build/CEF_COMMIT
   lab/shells/cef-codecs/build/system-decoders.py
   lab/shells/cef-codecs/build/scripts
   lab/shells/electron-system-codecs/decoders
@@ -28,9 +29,9 @@ echo "key=$key"
 others=() macs=()
 for platform; do
   name="cef-$platform-$key"
-  there=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name&per_page=100" --jq '[.artifacts[] | select(.expired | not)] | length')
-  if [[ $there != 0 ]]; then
-    echo "$name is there" >&2
+  there=$(bash lab/shells/cef-codecs/build/scripts/own-artifact.sh "$name")
+  if [[ -n $there ]]; then
+    echo "$name is there, from run $there" >&2
     continue
   fi
   case $platform in

@@ -28,6 +28,10 @@ platform_prepare() {
   ensure_visual_studio
 }
 
+platform_start_depot_tools() {
+  (cd "$1" && cmd.exe //d //c 'call cipd_bin_setup.bat && call bootstrap\win_tools.bat')
+}
+
 # Every job, since each runs on a new runner: the Windows SDK that the tree's
 # Chromium asks for.
 platform_after_checkout() {

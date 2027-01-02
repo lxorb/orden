@@ -33,7 +33,8 @@
 #   PLATFORM               the platform, a file of scripts/platforms without its .sh
 #                          (every stage but drop-artifacts)
 #   CEF_VERSION            as in the official archive names; the file CEF_VERSION when empty
-#   CEF_BRANCH, CEF_COMMIT read from CEF_VERSION when empty
+#   CEF_BRANCH             read from CEF_VERSION when empty
+#   CEF_COMMIT             the whole commit; the file CEF_COMMIT when empty
 #   GN_DEFINES_EXTRA       GN args added after the others, which they override
 #   CEF_DECODERS           "own" (FFmpeg's, in the engine) or "system" (Windows' and
 #                          macOS's, or Linux' FFmpeg, see system-decoders.py)
@@ -87,8 +88,8 @@ tar_cmd() {
 # ---------------------------------------------------------------------------
 # The version
 
-# Reads CEF_VERSION (150.0.24+g62e98ba+chromium-150.0.7871.289), and the branch
-# (7871) and the commit (62e98ba) from it.
+# Reads CEF_VERSION (150.0.24+g62e98ba+chromium-150.0.7871.289) with the branch (7871), and
+# CEF_COMMIT. The Chromium in it may be a later fix than the one that CEF names itself.
 load_version() {
   local pattern='^[0-9]+\.[0-9]+\.[0-9]+\+g[0-9a-f]+\+chromium-[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$' commit
   CEF_VERSION="${CEF_VERSION:-$(tr -d '[:space:]' < "$ROOT/CEF_VERSION")}"
@@ -98,7 +99,9 @@ load_version() {
   CEF_BRANCH="${CEF_BRANCH:-$(echo "$CHROMIUM_VERSION" | cut -d. -f3)}"
   # ... and its versions after the commit ("+g62e98ba+").
   commit="${CEF_VERSION#*+g}"
-  CEF_COMMIT="${CEF_COMMIT:-${commit%%+*}}"
+  commit="${commit%%+*}"
+  CEF_COMMIT="${CEF_COMMIT:-$(tr -d '[:space:]' < "$ROOT/CEF_COMMIT")}"
+  [[ $CEF_COMMIT =~ ^[0-9a-f]{40}$ && $CEF_COMMIT == "$commit"* ]] || fail "CEF_COMMIT '$CEF_COMMIT' is not the whole commit of $CEF_VERSION."
 }
 
 # ---------------------------------------------------------------------------
@@ -117,6 +120,11 @@ BUILD_TARGETS=(cefclient) # make_distrib.py takes the framework or the libraries
 
 # Installs what the runner lacks and frees disk space (prepare, every job).
 platform_prepare() { :; }
+
+# Installs the Python and the other tools that depot_tools names, into the directory $1.
+platform_start_depot_tools() {
+  (cd "$1" && bash -c 'set -e; source ./cipd_bin_setup.sh; cipd_bin_setup; source ./bootstrap_python3; bootstrap_python3')
+}
 
 # Runs once the tree is there, after fetch and after restore (a toolchain that
 # the tree names and that the runner lacks, for instance).
@@ -215,22 +223,37 @@ prepare() {
   echo "Disk: $(disk)"
 }
 
+# depot_tools at the commit that CEF names, with the tools that this commit names. Without
+# this automate-git.py runs whatever its main branch is at that moment.
+checkout_depot_tools() {
+  local tools="$WORK/depot_tools" commit
+  commit="$(curl -fsSL --retry 6 --retry-all-errors "$CEF_RAW/CHROMIUM_BUILD_COMPATIBILITY.txt" |
+    sed -nE "s/^ *'depot_tools_checkout': '([0-9a-f]{40})'.*/\\1/p")"
+  [[ -n "$commit" ]] || fail "CEF names no depot_tools commit."
+  echo "depot_tools: $commit"
+  git init -q "$tools"
+  git -C "$tools" fetch -q --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git "$commit"
+  git -C "$tools" checkout -q FETCH_HEAD
+  platform_start_depot_tools "$tools"
+}
+
 fetch() {
   local pgo="" actual
   echo "CEF $CEF_VERSION for $PLATFORM: branch $CEF_BRANCH, commit $CEF_COMMIT"
   mkdir -p "$WORK"
-  curl -fsSL -o "$WORK/automate-git.py" \
-    "https://raw.githubusercontent.com/chromiumembedded/cef/$CEF_BRANCH/tools/automate/automate-git.py"
+  CEF_RAW="https://raw.githubusercontent.com/chromiumembedded/cef/$CEF_COMMIT"
+  curl -fsSL --retry 6 --retry-all-errors -o "$WORK/automate-git.py" "$CEF_RAW/tools/automate/automate-git.py"
+  checkout_depot_tools
 
   if [[ "${CEF_PGO:-true}" == true ]]; then pgo="--with-pgo-profiles"; fi
-  # CEF's own checkout tool: depot_tools, CEF at the commit, the Chromium that
-  # CEF names in CHROMIUM_BUILD_COMPATIBILITY.txt (without its git history,
+  # CEF's own checkout tool: CEF at the commit, the Chromium of CEF_VERSION (without its git history,
   # which saves tens of GB) and Chromium's hooks (clang, rust...). It would also
   # build, but cannot stop and carry on, so that is done below.
   # shellcheck disable=SC2086 # $pgo is empty or one word
   "$PY" "$WORK/automate-git.py" --download-dir="$WORK" \
     --depot-tools-dir="$WORK/depot_tools" --branch="$CEF_BRANCH" \
-    --checkout="$CEF_COMMIT" --no-chromium-history $pgo \
+    --checkout="$CEF_COMMIT" --chromium-checkout="refs/tags/$CHROMIUM_VERSION" \
+    --no-depot-tools-update --no-chromium-history $pgo \
     "$ARCH_FLAG" --no-debug-build --no-build --no-distrib
   # automate-git.py works on a clone of its own; src/cef is a copy of it.
   rm -rf "$WORK/cef"
@@ -577,8 +600,7 @@ drop_artifacts() {
 find_objects() {
   local run
   output "name=$OBJECTS_NAME"
-  run="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$OBJECTS_NAME&per_page=100" \
-    --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | last | .workflow_run.id // empty')"
+  run="$(bash "$ROOT/scripts/own-artifact.sh" "$OBJECTS_NAME")"
   if [[ -n "$run" ]]; then
     echo "Starting from the objects $OBJECTS_NAME of run $run."
   else

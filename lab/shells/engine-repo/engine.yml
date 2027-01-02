@@ -1,0 +1,75 @@
+name: Engine
+
+# One chain for each system that has no release of these sources yet (build/plan.sh): build,
+# check, publish. A system does not wait for another. At most four runners and two Macs at once.
+on:
+  push:
+    branches: [main]
+    paths: ["build/**", "surface/**", "decoders/**"]
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: "Systems separated by spaces; empty for all six"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      others: ${{ steps.plan.outputs.others }}
+      macs: ${{ steps.plan.outputs.macs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYSTEMS: ${{ inputs.systems }}
+        run: |
+          read -ra systems <<< "$SYSTEMS"
+          bash build/plan.sh ${systems[@]+"${systems[@]}"} | tee -a "$GITHUB_OUTPUT"
+      # What the checks play.
+      - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - run: bash check/media.sh media
+      - run: bash check/play-media.sh media
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: clips, path: media, retention-days: 30 }
+
+  others:
+    needs: plan
+    if: needs.plan.outputs.others != '[]'
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.others) }}
+    permissions: { contents: write, actions: write, id-token: write, attestations: write }
+    uses: ./.github/workflows/system.yml
+    with:
+      platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
+      key: ${{ needs.plan.outputs.key }}
+
+  macs:
+    needs: plan
+    if: needs.plan.outputs.macs != '[]'
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.macs) }}
+    permissions: { contents: write, actions: write, id-token: write, attestations: write }
+    uses: ./.github/workflows/system.yml
+    with:
+      platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
+      key: ${{ needs.plan.outputs.key }}

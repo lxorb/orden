@@ -42,6 +42,8 @@ on:
       resume_part: { type: string, default: "" }
       # Builds everything, without the objects of the previous build.
       clean: { type: boolean, default: false }
+      # Signs which run of which commit made the archive; the caller grants id-token and attestations.
+      attest: { type: boolean, default: false }
 
 defaults:
   run:
@@ -158,6 +160,13 @@ jobs:
         name: Make the minimal distribution
         if: steps.build.outputs.status == 'finished'
         run: lab/shells/cef-codecs/build/scripts/cef-build.sh distrib
+
+      - &attest-distrib
+        name: Sign where the distribution comes from
+        if: inputs.attest && steps.build.outputs.status == 'finished'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/cef-distrib/*_minimal.tar.bz2
 
       - &upload-distrib
         name: Upload the distribution
@@ -278,6 +287,7 @@ jobs:
       - *build
       - *check-codecs
       - *distrib
+      - *attest-distrib
       - *upload-distrib
       - *save-objects
       - *upload-objects
