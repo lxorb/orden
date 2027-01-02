@@ -90,6 +90,7 @@
   onpointerdowncapture={pointed}
   onpointermovecapture={pointed}
   onclickcapture={pointed}
+  onauxclickcapture={pointed}
   ondragentercapture={() => (pressed = true)}
   onkeydowncapture={keyed}
   onkeyupcapture={keyed}
