@@ -321,31 +321,37 @@ class Chat implements Panel {
     })
   }
   watched = $state.raw<Readonly<Record<string, Watched>>>({})
-  private readonly watching = new Set<Thread>()
+  private readonly watches = new Set<{ thread: Thread }>()
+  private readonly isWatched = (thread: Thread) => [...this.watches].some((one) => one.thread === thread)
   private readonly drawWatched = onceAFrame(() => {
-    this.watched = Object.fromEntries([...this.watching].map((one) => [one.id, drawnOf(one)]))
+    this.watched = Object.fromEntries([...this.watches].map(({ thread }) => [thread.id, drawnOf(thread)]))
   })
-  watch(thread: Thread): void {
+  private redrawWatched(thread: Thread): void {
     this.live.set(thread.id, isHere(thread))
-    this.watching.add(thread)
     this.watched = { ...this.watched, [thread.id]: drawnOf(thread) }
+  }
+  watch(thread: Thread): () => void {
+    const own = { thread }
+    this.watches.add(own)
+    this.redrawWatched(thread)
+    return () => {
+      if (!this.watches.delete(own) || this.isWatched(thread)) return
+      this.watched = Object.fromEntries(Object.entries(this.watched).filter(([id]) => id !== thread.id))
+      this.spare(thread)
+    }
   }
   peek(id: string): () => void {
     let left = false
+    let unwatch: (() => void) | null = null
     void this.held(id).then((thread) => {
-      if (thread && !left) this.watch(thread)
+      if (!thread) return
+      if (left) this.spare(thread)
+      else unwatch = this.watch(thread)
     })
     return () => {
       left = true
-      for (const one of [...this.watching]) if (one.id === id) this.unwatch(one)
-      const thread = this.live.get(id)
-      if (thread) this.spare(thread)
+      unwatch?.()
     }
-  }
-  unwatch(thread: Thread): void {
-    if (!this.watching.delete(thread)) return
-    this.watched = Object.fromEntries(Object.entries(this.watched).filter(([id]) => id !== thread.id))
-    this.spare(thread)
   }
   adopt(thread: Thread, open = false): void {
     this.live.set(thread.id, isHere(thread))
@@ -440,7 +446,7 @@ class Chat implements Panel {
       this.everything = true
     }
     if (thread === this.open) this.draw()
-    if (this.watching.has(thread)) this.drawWatched()
+    if (this.isWatched(thread)) this.drawWatched()
   }
   private took({ id }: Thread, { draft }: Turn, tell: Running['tell']): void {
     const word = turns.of(id).words.find((one) => one.at === 'steering' && one.text === draft?.text)
@@ -474,7 +480,7 @@ class Chat implements Panel {
   }
   private renewed(thread: Thread): void {
     if (this.open === thread) this.showAgain(thread)
-    if (this.watching.has(thread)) this.watch(thread)
+    if (this.isWatched(thread)) this.redrawWatched(thread)
   }
   heardWritten(id: string): void {
     this.reads.wrote(id)
@@ -620,7 +626,7 @@ class Chat implements Panel {
     word.settle?.(ended)
     this.everything = true
     if (thread === this.open) this.redraw()
-    if (this.watching.has(thread)) this.drawWatched()
+    if (this.isWatched(thread)) this.drawWatched()
     this.list.again()
     this.spare(thread)
   }
@@ -641,7 +647,7 @@ class Chat implements Panel {
         if (follows) this.follow(providerForNew())
       }
     }
-    if (this.watching.has(thread)) this.drawWatched()
+    if (this.isWatched(thread)) this.drawWatched()
     await kept
   }
   private async ask(thread: Thread, { id, text, chips, around, once }: Word, on: Running): Promise<Ended> {
@@ -736,7 +742,7 @@ class Chat implements Panel {
     if (
       this.live.get(id) !== thread ||
       thread === this.open ||
-      this.watching.has(thread) ||
+      this.isWatched(thread) ||
       'run' in turns.of(id).turn ||
       this.writes.has(thread) ||
       tasks.of(id).length ||

@@ -36,6 +36,7 @@ class Talk {
   private readonly words: Draft
   context = $state.raw<Context | null>(null)
   thread = $state.raw<Thread | null>(null)
+  unwatch: (() => void) | null = null
   failed = $state<string | null>(null)
   loading = false
   source = $state.raw<Source>('chat')
@@ -141,7 +142,7 @@ class Quick {
     new Talk(chat).clear()
   }
   private reset() {
-    if (this.now.thread) this.chat?.unwatch(this.now.thread)
+    this.now.unwatch?.()
     this.now = new Talk(this.of)
   }
   private gather(talk: Talk) {
@@ -213,7 +214,7 @@ class Quick {
       : chat.startHere(question, chips, around)
     if (!held && this.now === talk) {
       talk.thread = thread
-      chat.watch(thread)
+      talk.unwatch = chat.watch(thread)
     }
     const end = await ended
     const seen = this.now === talk
@@ -226,7 +227,7 @@ class Quick {
     talk.failed = end.error
     back()
     if (held) return
-    chat.unwatch(thread)
+    talk.unwatch?.()
     talk.thread = null
   }
   async continueInPanel() {
