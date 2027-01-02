@@ -29,8 +29,11 @@ jobs:
         with: { persist-credentials: false }
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - run: bash lab/shells/electron-system-codecs/samples.sh samples
+      - run: bash lab/shells/cef-codecs/play-media.sh media
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: samples, path: samples, retention-days: 30 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: play-media, path: media, retention-days: 30 }
 
   try:
     needs: samples
@@ -49,6 +52,8 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: samples, path: samples }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: play-media, path: lab/shells/cef-codecs/page/media }
       - if: matrix.target == 'win32-x64'
         run: |
           choco install nasm -y --no-progress | tail -2
@@ -66,6 +71,19 @@ jobs:
         run: python lab/shells/electron-system-codecs/library.py src/third_party/ffmpeg built exports.txt
       - name: Compare
         run: python lab/shells/electron-system-codecs/compare.py built/probe.exe samples
+      # With Electron's own FFmpeg, which has the decoders, to know that the page judges rightly;
+      # then with ours, in a page inside the sandbox.
+      - name: Play in an Electron
+        if: success() || failure()
+        run: |
+          curl -fsSL -o electron.zip "https://github.com/electron/electron/releases/download/v$ELECTRON/electron-v$ELECTRON-${{ matrix.target }}.zip"
+          7z x -y -oown electron.zip >/dev/null
+          cp -r own system
+          cp built/ffmpeg.dll system/ffmpeg.dll
+          for one in own system; do
+            PAGE=play.html CASE=$one OUT=$PWD/out/$one timeout 400 $one/electron.exe lab/shells/electron-system-codecs/main.cjs || echo "$one: exit $?"
+          done
+          python lab/shells/cef-codecs/judge.py out/own out/system
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -73,4 +91,5 @@ jobs:
           path: |
             built/ffmpeg.dll
             built/probe.exe
+            out
           retention-days: 30

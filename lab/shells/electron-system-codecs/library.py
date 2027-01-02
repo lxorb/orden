@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""library.py <src/third_party/ffmpeg> <out>: Chromium's FFmpeg with the decoders of the system, on Windows and macOS.
+"""library.py <src/third_party/ffmpeg> <out> [exports]: Chromium's FFmpeg with the decoders of the system, on Windows and macOS.
 
 Builds the library an Electron loads (ffmpeg.dll, libffmpeg.dylib) and probe.c with the same
 objects, from the file list and the configuration of Chromium's own build, so that the decoders
@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 here = pathlib.Path(__file__).resolve().parent
-source, out = (pathlib.Path(a).resolve() for a in sys.argv[1:3])
+source, out, *names = (pathlib.Path(a).resolve() for a in sys.argv[1:])
 windows = sys.platform == "win32"
 cpu = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
 config = source / "chromium/config/Chromium" / ("win" if windows else "mac") / cpu
@@ -116,7 +116,7 @@ if windows:
     (out / "probe.rsp").write_text(f'"{probe}"\n')
     libraries = ["bcrypt.lib", "user32.lib", "ole32.lib", "advapi32.lib"]
     machine = f"/machine:{cpu}"
-    exports = pathlib.Path(sys.argv[3]).read_text().split() if len(sys.argv) > 3 else []
+    exports = names[0].read_text().split() if names else []
     if exports:
         (out / "ffmpeg.def").write_text("LIBRARY ffmpeg.dll\nEXPORTS\n" + "\n".join(f"  {e}" for e in exports) + "\n")
         run("lld-link", "/nologo", "/dll", machine, f"/out:{out}/ffmpeg.dll", f"/def:{out}/ffmpeg.def", f"@{out}/objects.rsp", *libraries)

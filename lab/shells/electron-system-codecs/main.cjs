@@ -1,4 +1,4 @@
-// Opens the page of ../cef-codecs in a stock Electron and writes what it could play to $OUT.
+// Opens $PAGE of ../cef-codecs/page in an Electron and writes what it could play to $OUT.
 const { app, BrowserWindow } = require('electron')
 const fs = require('fs')
 const http = require('http')
@@ -17,6 +17,10 @@ app.whenReady().then(async () => {
   })
   await new Promise((done) => server.listen(0, '127.0.0.1', done))
   const window = new BrowserWindow({ width: 1000, height: 800 })
+  window.webContents.on('render-process-gone', (_, { reason, exitCode }) => {
+    console.log('the page is gone:', reason, exitCode)
+    app.exit(1)
+  })
   const players = {}
   const wire = window.webContents.debugger
   wire.attach('1.3')
@@ -25,10 +29,11 @@ app.whenReady().then(async () => {
     const player = (players[params.playerId] ??= {})
     for (const { name, value } of params.properties) if (/Decoder|Renderer/.test(name)) player[name] = value
   })
-  await window.loadURL(`http://127.0.0.1:${server.address().port}/index.html`)
+  await window.loadURL(`http://127.0.0.1:${server.address().port}/${process.env.PAGE ?? 'index.html'}`)
   await wire.sendCommand('Media.enable')
   const report = await window.webContents.executeJavaScript('window.report')
-  const all = { case: process.env.CASE, electron: process.versions.electron, ...report, decoders: Object.values(players) }
+  const memory = app.getAppMetrics().map(({ type, memory }) => [type, Math.round(memory.workingSetSize / 1024)])
+  const all = { memory, case: process.env.CASE, electron: process.versions.electron, ...report, decoders: Object.values(players) }
   fs.mkdirSync(process.env.OUT, { recursive: true })
   fs.writeFileSync(path.join(process.env.OUT, 'report.json'), JSON.stringify(all, null, 1))
   fs.writeFileSync(path.join(process.env.OUT, 'page.png'), (await window.webContents.capturePage()).toPNG())
