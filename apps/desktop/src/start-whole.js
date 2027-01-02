@@ -81,7 +81,7 @@
     })
   }
   later(() => {
-    if (!started) say()
+    if (!started && document.querySelector('#app, #link')) say()
   }, STARTS_WITHIN)
   addEventListener('vite:preloadError', missed)
   addEventListener(

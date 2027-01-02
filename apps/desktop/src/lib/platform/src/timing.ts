@@ -327,7 +327,7 @@ export async function fetchInTime(
 const CODE = /\.(?:js|css|wasm)(?:\?|$)/
 const ON_TIME = SILENT_AT_MOST + 2_000
 export class CodeLate extends TypeError {
-  constructor(readonly comes: Promise<unknown>) {
+  constructor(readonly comes: Promise<boolean>) {
     super('a part of the app did not arrive in time')
   }
 }
@@ -357,7 +357,11 @@ export function codeInTime<T>(loading: Promise<T>): Promise<T> {
     }
     const late = () => {
       over()
-      stop(new CodeLate(loading.catch(() => undefined)))
+      const comes = loading.then(
+        () => true,
+        () => false,
+      )
+      stop(new CodeLate(comes))
     }
     if (!coming.size) (files ??= fileEnds())?.observe({ type: 'resource' })
     coming.add(late)
