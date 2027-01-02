@@ -241,7 +241,6 @@ describe('a pass is finished only when the account has nothing more for it (lxor
     expect(await passes(10)).toBeLessThanOrEqual(3)
     gives = new Uint8Array([2])
     expect(await passes(20)).toBeLessThanOrEqual(2)
-    now += 1_000
     expect(await here.engine.pass('sim')).toMatchObject({ finished: false, resting: true })
     expect(here.space().news).toBe(false)
     expect(told).toEqual([])

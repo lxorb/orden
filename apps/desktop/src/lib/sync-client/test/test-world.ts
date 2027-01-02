@@ -1,5 +1,5 @@
-import { frame, unframe } from '@orden/sync-core'
-import { sha256 } from '@orden/sync-core/sim'
+import { frame, hash32, unframe } from '@orden/sync-core'
+import { Random, sha256 } from '@orden/sync-core/sim'
 import type { Disk, MemoryDisk, World } from '../src/api'
 
 export interface Answers {
@@ -8,12 +8,17 @@ export interface Answers {
 export const through = (account: Answers, device: string): World['account'] => ({
   ask: async (route, body) => (route === 'prepare' ? null : unframe(await account.handle(device, route, frame(body)))),
 })
+let worlds = 0
+const drawn = (world: number): World['random'] => {
+  const random = new Random(hash32('world', world))
+  return () => random.next()
+}
 export const testWorld = (disk: Disk, over: Partial<World> = {}): World => ({
   disk,
   account: { ask: () => Promise.resolve(null) },
   name: 'here',
   now: () => 1000,
-  random: Math.random,
+  random: drawn((worlds += 1)),
   digest: (text) => Promise.resolve(sha256(text)),
   join: (root, path) => `${root}/${path}`,
   foldsCase: true,

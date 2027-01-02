@@ -1296,29 +1296,25 @@ describe('an outbox folded while offline', () => {
   })
   test('a note made in a new folder in the same millisecond keeps its folder across a relaunch', async () => {
     let drawn = 0
-    const random = vi.spyOn(Math, 'random').mockImplementation(() => (drawn += 1) * 1e-6)
-    try {
-      const account = new ReferenceAccount(new Clock(), SEEDED)
-      const here = await device(account)
-      here.online = false
-      await here.disk.typed(`${ROOT}/New/Idea.md`, 'hello')
-      await here.engine.created(`${ROOT}/New/Idea.md`, false, 'hello')
-      await here.engine.quit()
-      here.engine.stop()
-      await here.launch()
-      here.online = true
-      await here.engine.pass(SPACE)
-      await here.engine.pass(SPACE)
-      const entries = (await account.view()).entries
-      const folder = entries.find((entry) => entry.name === 'New')
-      const note = entries.find((entry) => entry.name === 'Idea.md')
-      expect(folder).toBeDefined()
-      expect(note?.parent).toBe(folder?.id)
-      expect(here.disk.files.has(`${ROOT}/New/Idea.md`)).toBe(true)
-      expect(here.disk.files.has(`${ROOT}/Idea.md`)).toBe(false)
-    } finally {
-      random.mockRestore()
-    }
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account)
+    here.engine.core.world.random = () => (drawn += 1) * 1e-6
+    here.online = false
+    await here.disk.typed(`${ROOT}/New/Idea.md`, 'hello')
+    await here.engine.created(`${ROOT}/New/Idea.md`, false, 'hello')
+    await here.engine.quit()
+    here.engine.stop()
+    await here.launch()
+    here.online = true
+    await here.engine.pass(SPACE)
+    await here.engine.pass(SPACE)
+    const entries = (await account.view()).entries
+    const folder = entries.find((entry) => entry.name === 'New')
+    const note = entries.find((entry) => entry.name === 'Idea.md')
+    expect(folder).toBeDefined()
+    expect(note?.parent).toBe(folder?.id)
+    expect(here.disk.files.has(`${ROOT}/New/Idea.md`)).toBe(true)
+    expect(here.disk.files.has(`${ROOT}/Idea.md`)).toBe(false)
   })
 })
 describe('a folder deleted here', () => {
