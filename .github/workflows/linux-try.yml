@@ -1,0 +1,105 @@
+name: linux-try
+
+on:
+  push:
+    branches: ['tmp/pl-3369-lin-*']
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      IDENTIFIER: so.orden.Orden.probe.embed
+      ROLLING: 'true'
+      TARGET: x86_64-unknown-linux-gnu
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cef-linux64-faf916e4b106
+          path: engine
+          run-id: 53258155964
+          github-token: ${{ github.token }}
+
+      - name: The lab's engine instead of the pinned one
+        run: |
+          ls -l engine
+          file=$(ls "$PWD"/engine/*_minimal.tar.bz2)
+          sum=$(sha256sum "$file" | cut -d' ' -f1)
+          echo "$sum  file://$file" >packaging/engine.sha256
+          cat packaging/engine.sha256
+
+      - uses: ./.github/actions/desktop-setup
+        with:
+          target: ${{ env.TARGET }}
+
+      - name: The app
+        run: |
+          source scripts/edge-profile.sh
+          config='{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
+          release=apps/desktop/src-tauri/target/$TARGET/release
+          bash scripts/linux-cef.sh tauri build --target "$TARGET" --no-bundle --ignore-version-mismatches --config "$config"
+          bash scripts/cef-beside.sh "$release"
+          echo "EXE=$PWD/$release/orden" >>"$GITHUB_ENV"
+
+      - name: The app, kept for more drives
+        run: |
+          mkdir -p kept
+          kept=$PWD/kept/app.tgz
+          cd "$(dirname "$EXE")"
+          tar -czf "$kept" --exclude='*.rlib' --exclude='*.d' --exclude='*.a' --exclude=deps --exclude=build --exclude=.fingerprint --exclude=incremental --exclude=examples *
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: app-linux64
+          path: kept
+          compression-level: 0
+          retention-days: 4
+
+      - name: The drives' tools
+        run: |
+          bash scripts/ci-apt.sh xvfb dbus-x11 openbox xdotool at-spi2-core x11-xkb-utils xkb-data
+          sandbox="$(dirname "$EXE")/chrome-sandbox"
+          if [ -f "$sandbox" ]; then
+            sudo chown root:root "$sandbox"
+            sudo chmod 4755 "$sandbox"
+          fi
+          python3 -m venv "$RUNNER_TEMP/drives"
+          "$RUNNER_TEMP/drives/bin/pip" install --quiet pillow mss numpy psutil python-xlib
+
+      - name: Driven
+        timeout-minutes: 45
+        run: |
+          mkdir -p embed-out
+          for one in ways ground panes back page-element web-switch web-tab web-alone page-asks extension-popup page-end; do
+            [ -e "scripts/$one-drive.py" ] || continue
+            echo "::group::$one"
+            code=0
+            xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c 'openbox & sleep 1; exec "$0" "$@"' \
+              "$RUNNER_TEMP/drives/bin/python" "scripts/$one-drive.py" --exe "$EXE" --identifier "$IDENTIFIER" 2>&1 | tee "embed-out/$one.txt" || code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            echo "drive $one: $code" | tee -a embed-out/drives.txt
+          done
+          ! grep -v ': 0$' embed-out/drives.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: embed-try-linux64
+          path: |
+            embed-out
+            parity
+            probe-out
+          retention-days: 5

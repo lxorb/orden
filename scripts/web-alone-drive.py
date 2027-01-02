@@ -8,7 +8,8 @@ import random
 import sys
 import time
 from typing import Any
-from native_app import App, Driven, box, run, to_screen, waited
+from native_app import App, Driven, box, free_port, run, to_screen, waited
+import press_trace
 import tab_press
 
 switch = importlib.import_module("web-switch-drive")
@@ -206,6 +207,13 @@ class Drive:
         if at is not None:
             _, _, got = self.press(at)
             again = f"; pressed again it reached {got or 'no page'}"
+            if not got:
+                print("OTHERS", [(one["front"], self.press(self.middle(one, True))[2]) for one in self.panes()], flush=True)
+                print("UNDER", self.app.eval("const at = (window.__driveHeard || []).filter((one) => one[1] === 'press').at(-1); return at && document.elementsFromPoint(at[2], at[3]).slice(0, 8).map((one) => [one.localName, String(one.className), one.dataset?.contentId, JSON.stringify(one.getBoundingClientRect())])", 5), flush=True)
+                self.long.mark(f"dead at {at}")
+                self.press(at)
+                self.long.end("dead")
+                print("THEN", [self.press(at)[2] for _ in range(4)], flush=True)
         return (
             f" [{kind} {'came late from ' + str(late) if late else 'never came'}; before it the system said {self.native};"
             f" after it {now}; the pages said {around[-24:]}; the app {json.dumps(state)[:4000]}{again}]"
@@ -339,6 +347,8 @@ class Drive:
             keys = self.typed()
             if keys[:1] != [front]:
                 self.wrong.append(f"switch {number}, {how}: once {front} stood in the pane a key typed reached {keys or 'no page'}")
+                print("KEYS", how, self.app.eval("const a = document.activeElement; return [a?.outerHTML.slice(0, 260), a?.closest('[data-web-tab]')?.dataset.webTab, document.hasFocus(), orden.workspace.activeTabId, [...document.querySelectorAll('embed')].map((e) => [e.dataset.contentId, e.parentElement.className, e.style.cssText, getComputedStyle(e).visibility, e.closest('[data-web-tab]')?.dataset.webTab])]"), "early", early, flush=True)
+                print("KEYS AGAIN", self.typed(), "after a press", self.press(self.middle(pane, True))[2], self.typed(), flush=True)
         held = self.app.eval(HELD)
         before, after, got = self.press(self.middle(pane, True))
         if before != after or not isinstance(held, dict) or held.get("overview"):
@@ -524,13 +534,20 @@ def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--itself", type=int, default=3)
 def walk(app: Driven, args: argparse.Namespace) -> None:
     url = app.site(page, HEARD).url
+    debug = free_port()
+    app.env["ORDEN_CEF_DEBUG_PORT"] = str(debug)
     app.start()
+    long = press_trace.Long(debug)
+    if press_trace.LIGHT:
+        long.begin()
     tabs = opened(app, url)
     app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|maximize', { label: 'main' }); return true")
     app.until("return (await window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' })) || null", 5)
     app.front()
     box(app, app.eval("return orden.workspace.activeTabId"))
     drive = Drive(app, app.pid, tabs, random.Random(args.seed), url)
+    drive.long = long
+    drive.long.begin()
     app.eval(LISTEN)
     drive.settled("at the start", 0)
     if drive.wrong:
@@ -539,7 +556,13 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         if number % 20 == 0:
             app.front()
         before = len(drive.wrong)
+        if number == 4:
+            drive.long.end("well")
+        if number in (16, 50, 62, 72):
+            drive.long.end("early")
+            drive.long.begin()
         how = drive.step(number)
+        drive.long.mark(f"{number} {how}")
         drive.at_once(how, number)
         drive.settled(how, number)
         for one in drive.wrong[before:]:
@@ -548,6 +571,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
             break
         if number % 20 == 0:
             print(f"switch {number}: {how}, {len(drive.wrong)} wrong so far", flush=True)
+    drive.long.end("all")
     if not drive.wrong:
         drive.bars()
     if not drive.wrong:
