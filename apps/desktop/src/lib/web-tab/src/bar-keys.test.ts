@@ -12,6 +12,7 @@ const DEFAULTS: Record<string, string> = {
   'web.stop': 'Escape',
   'web.history': 'Mod-h',
   'web.clear-data': 'Mod-Shift-Delete',
+  'app.region-next': 'F6',
   'app.zoom-in': 'Mod-=',
   'app.zoom-out': 'Mod--',
   'app.zoom-reset': 'Mod-0',
@@ -118,8 +119,8 @@ describe('a key in front of a page', () => {
     }
   })
 })
-describe('F6', () => {
-  test('from inside the page is the address field', () => {
+describe('the key of Next section', () => {
+  test('from inside the page is the address field, and no other key is', () => {
     let played: Event | undefined
     vi.stubGlobal(
       'KeyboardEvent',
@@ -144,7 +145,9 @@ describe('F6', () => {
     })
     vi.unstubAllGlobals()
     expect(played).toBeDefined()
-    if (played) expect(barKey(played as KeyboardEvent, bindings())).toEqual({ to: 'address' })
+    const given = bindings({ ...DEFAULTS, 'app.region-next': 'F7', 'app.graph': 'F6' })
+    expect(barKey(played as KeyboardEvent, bindings())).toEqual({ to: 'address' })
+    expect(barKey(played as KeyboardEvent, given)).toBeNull()
     expect(barKey(press('F6'), bindings())).toBeNull()
   })
 })
