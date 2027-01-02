@@ -61,7 +61,31 @@ static void decode(AVCodecContext *c, const AVPacket *packet, AVFrame *frame) {
   }
 }
 
+#ifdef __APPLE__
+// As Chromium does: the program closes its sandbox itself, with the profile $PROFILE names and
+// the parameters after the clip's.
+int sandbox_init_with_parameters(const char *profile, uint64_t flags, const char *const parameters[], char **error);
+static int close_sandbox(const char *name, char **parameters) {
+  static char profile[65536];
+  char *error = "";
+  FILE *from = fopen(name, "rb");
+  if (!from || !fread(profile, 1, sizeof profile - 1, from))
+    return -1;
+  fclose(from);
+  int result = sandbox_init_with_parameters(profile, 0, (const char *const *)parameters, &error);
+  printf("sandbox %d %s\n", result, error ? error : "");
+  return result;
+}
+#endif
+
 int main(int count, char **arguments) {
+#ifdef __APPLE__
+  setvbuf(stdout, NULL, _IONBF, 0);
+  if (getenv("PROFILE") && close_sandbox(getenv("PROFILE"), arguments + 3))
+    return 4;
+  if (getenv("PROFILE"))
+    count = 3;
+#endif
   AVFormatContext *file = NULL;
   double from = count > 3 ? atof(arguments[3]) : 0;
   int broken = count > 4 && !strcmp(arguments[4], "broken");

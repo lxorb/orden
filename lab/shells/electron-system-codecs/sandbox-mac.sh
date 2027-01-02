@@ -18,12 +18,12 @@ work=$(pwd)
 version=$(sw_vers -productVersion)
 for profile in page page-lookup page-read page-both; do
   for clip in stereo.m4a he.m4a; do
-    echo "$profile $clip: $(sandbox-exec -f "profiles/$profile.sb" \
-      -D BROWSER_PID=1 -D BUNDLE_ID=none -D BUNDLE_PATH="$work" -D EXECUTABLE_PATH="$built/probe" \
-      -D USER_HOMEDIR_AS_LITERAL="$HOME" -D LOG_FILE_PATH=/dev/null -D OS_VERSION="$((${version%%.*} * 100))" \
-      -D DISABLE_SANDBOX_DENIAL_LOGGING=FALSE -D ENABLE_LOGGING=TRUE -D DISABLE_METAL_SHADER_CACHE=FALSE \
-      -D DARWIN_USER_CACHE_DIR=/tmp/none -D DARWIN_USER_DIR=/tmp/none -D DARWIN_USER_TEMP_DIR=/tmp/none \
-      "$built/probe" "$samples/$clip" /dev/null 2>&1 | grep '^codec\|^end\|rror\|xec' | tr '\n' ' ') exit ${PIPESTATUS[0]}"
+    said=$(PROFILE="profiles/$profile.sb" "$built/probe" "$samples/$clip" /dev/null \
+      BROWSER_PID 1 BUNDLE_ID none BUNDLE_PATH "$work" EXECUTABLE_PATH "$built/probe" \
+      USER_HOMEDIR_AS_LITERAL "$HOME" LOG_FILE_PATH /dev/null OS_VERSION "$((${version%%.*} * 100))" \
+      DISABLE_SANDBOX_DENIAL_LOGGING FALSE ENABLE_LOGGING TRUE DISABLE_METAL_SHADER_CACHE FALSE \
+      DARWIN_USER_CACHE_DIR /tmp/none DARWIN_USER_DIR /tmp/none DARWIN_USER_TEMP_DIR /tmp/none 2>&1)
+    echo "$profile $clip: exit $? $(echo "$said" | grep -v '^sound' | tail -4 | tr '\n' ' ')"
   done
 done
 log show --last 1m --predicate 'eventMessage CONTAINS "deny" AND eventMessage CONTAINS "probe"' --style compact 2> /dev/null |

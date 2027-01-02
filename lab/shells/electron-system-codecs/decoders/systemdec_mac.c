@@ -61,7 +61,7 @@ static int open_decoder(AVCodecContext *avctx) {
                                       .mChannelsPerFrame = avctx->ch_layout.nb_channels,
                                       .mFramesPerPacket = 1024};
   uint8_t cookie[31 + 64];
-  UInt32 size = sizeof from, cookie_size = 0;
+  UInt32 size = sizeof from, cookie_size = 0, channels = from.mChannelsPerFrame;
   if (avctx->extradata_size > 64)
     return AVERROR_INVALIDDATA;
   if (avctx->extradata_size > 0) {
@@ -73,22 +73,22 @@ static int open_decoder(AVCodecContext *avctx) {
     if (AudioFormatGetProperty(kAudioFormatProperty_FormatList, sizeof info, &info, &size, list) || size < sizeof *list)
       return AVERROR_PATCHWELCOME;
     from = list[0].mASBD;
-    // Whether one channel comes with the second one's recipe shows only in the stream.
-    if (from.mFormatID == kAudioFormatMPEG4AAC_HE && from.mChannelsPerFrame == 1) {
-      from.mFormatID = kAudioFormatMPEG4AAC_HE_V2;
-      from.mChannelsPerFrame = 2;
-    }
+    channels = from.mChannelsPerFrame;
+    // Whether one channel comes with the second one's recipe shows only in the stream, so
+    // everyone hands over two. AudioToolbox then gives the one twice.
+    if (from.mFormatID == kAudioFormatMPEG4AAC_HE && from.mChannelsPerFrame == 1)
+      channels = 2;
   }
   d->length = from.mFramesPerPacket;
   AudioStreamBasicDescription to = {
       .mFormatID = kAudioFormatLinearPCM,
       .mFormatFlags = kAudioFormatFlagIsFloat | kAudioFormatFlagIsPacked,
       .mSampleRate = from.mSampleRate,
-      .mChannelsPerFrame = from.mChannelsPerFrame,
+      .mChannelsPerFrame = channels,
       .mBitsPerChannel = 32,
       .mFramesPerPacket = 1,
-      .mBytesPerFrame = 4 * from.mChannelsPerFrame,
-      .mBytesPerPacket = 4 * from.mChannelsPerFrame,
+      .mBytesPerFrame = 4 * channels,
+      .mBytesPerPacket = 4 * channels,
   };
   if (!from.mChannelsPerFrame || from.mFramesPerPacket > LONGEST || AudioConverterNew(&from, &to, &d->converter))
     return AVERROR_PATCHWELCOME;
@@ -97,7 +97,7 @@ static int open_decoder(AVCodecContext *avctx) {
   avctx->sample_fmt = AV_SAMPLE_FMT_FLT;
   avctx->sample_rate = from.mSampleRate;
   av_channel_layout_uninit(&avctx->ch_layout);
-  av_channel_layout_default(&avctx->ch_layout, from.mChannelsPerFrame);
+  av_channel_layout_default(&avctx->ch_layout, channels);
   // The bits of FFmpeg's masks are those of Apple's, and so is the order that they mean.
   AudioChannelLayout layout = {.mChannelLayoutTag = kAudioChannelLayoutTag_UseChannelBitmap,
                                .mChannelBitmap = (UInt32)avctx->ch_layout.u.mask};
