@@ -69,6 +69,9 @@ laid() {
   root=$(echo "$work"/cef_binary_*)
   [[ "${root##*/cef_binary_}" == "${crate%%.*}".* ]] ||
     { echo "$engine pins ${root##*/}, and the crate cef is made for $crate: both have to be of one milestone" >&2; exit 1; }
+  for named in cef_surface_embed_allow cef_surface_embed_id; do
+    grep -qr "$named" "$root/Release" || { echo "${root##*/} has no $named, so it is not an engine of lxorb/orden-engine" >&2; exit 1; }
+  done
   rm -rf "$dir"
   mkdir -p "$dir"
   cp -a "$root"/Release/. "$dir"/

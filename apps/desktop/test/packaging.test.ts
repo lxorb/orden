@@ -297,6 +297,7 @@ describe.skipIf(process.platform === 'win32')('what a build is made with', () =>
     for (const one of [join(at, 'scripts'), join(at, 'packaging'), crate]) mkdirSync(one, { recursive: true })
     cpSync(join(ROOT, 'scripts', 'linux-cef.sh'), join(at, 'scripts', 'linux-cef.sh'))
     writeFileSync(join(crate, 'Cargo.lock'), 'name = "cef"\nversion = "156.7.0+156.0.31"\n')
+    const ours = 'cef_surface_embed_allow cef_surface_embed_id'
     const packed = (version: string, said: string) => {
       const name = `cef_binary_${version}+gabc+chromium-1.2_macosarm64_minimal`
       for (const one of ['Release', 'include', 'cmake', 'libcef_dll'])
@@ -311,13 +312,14 @@ describe.skipIf(process.platform === 'win32')('what a build is made with', () =>
       return spawnSync('bash', asked, { encoding: 'utf8' }).status
     }
     const engine = (name: string) => readFileSync(join(at, 'engine', name), 'utf8')
-    expect(laid(packed('156.0.35', 'first'))).toBe(0)
+    expect(laid(packed('156.0.35', ours))).toBe(0)
     expect(JSON.parse(engine('archive.json'))).toMatchObject({ name: expect.stringContaining('cef_binary_156.0.31+') })
-    expect(laid(packed('156.0.35', 'second'))).toBe(0)
-    expect(engine('engine')).toBe('second')
-    expect(laid(packed('156.0.36', 'third'), '0'.repeat(64))).toBe(1)
-    expect(laid(packed('160.0.1', 'fourth'))).toBe(1)
-    expect(engine('engine')).toBe('second')
+    expect(laid(packed('156.0.35', `second ${ours}`))).toBe(0)
+    expect(engine('engine')).toMatch(/^second/)
+    expect(laid(packed('156.0.36', `third ${ours}`), '0'.repeat(64))).toBe(1)
+    expect(laid(packed('160.0.1', `fourth ${ours}`))).toBe(1)
+    expect(laid(packed('156.0.37', 'cef_surface_embed_allow'))).toBe(1)
+    expect(engine('engine')).toMatch(/^second/)
   })
   test('a Mac build without its dark icon or our own helper fails', () => {
     const built = (car: string, plist: string, helper: string, ...asked: string[]) => {
