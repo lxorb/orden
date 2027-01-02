@@ -151,10 +151,10 @@ export type PickIn = { source: string; name: string }
 export type PictureFromIn = { 'file': string } | { 'url': string } | { 'held': number }
 export type PlannedIn = { id: string; at: number; title: string; body: string; space: string; path: string; hash: string; line: number; tomorrow?: number | null | undefined }
 export type Pointed = { tab: string; x: number; y: number; at: number }
-export type PopupSaid = { kind: 'size'; width: number; height: number } | { kind: 'failed'; problem: string } | { kind: 'closed' }
+export type PopupOpened = { label: string; surface: string }
+export type PopupSaid = { kind: 'size'; width: number; height: number | null } | { kind: 'failed'; problem: string } | { kind: 'closed' }
 export type QueryIn = { t: 'get'; table: string; key: string } | { t: 'scan'; table: string; space?: string | null | undefined }
 export type RealHeld = { root: string | null; written: string | null; path: string }
-export type RectIn = { x: number; y: number; width: number; height: number }
 export type RemindersPressed = { act: LinkAct; space: string; path: string; hash: string; line: number }
 export type RemindersPressedIn = { act: LinkActIn; space: string; path: string; hash: string; line: number }
 export type RemoteAbout = { colour?: string; group?: string; pinned?: boolean; last?: number; command?: string }
@@ -356,8 +356,7 @@ export interface Commands {
   dictation_local_remove: { args: {  }; gives: undefined }
   dropped_files: { args: { path: string }; gives: Below | null }
   extension_popup_close: { args: { label?: string | null | undefined }; gives: undefined }
-  extension_popup_open: { args: { id: string; tab: string; rect: RectIn }; gives: string | null }
-  extension_popup_place: { args: { rect: RectIn }; gives: undefined }
+  extension_popup_open: { args: { id: string; tab: string }; gives: PopupOpened | null }
   extension_press: { args: { id: string; tab: string; command?: string | null | undefined }; gives: boolean }
   extensions_install: { args: { link: string; anyway?: boolean | null | undefined }; gives: Done }
   extensions_list: { args: {  }; gives: ExtensionsShown[] }

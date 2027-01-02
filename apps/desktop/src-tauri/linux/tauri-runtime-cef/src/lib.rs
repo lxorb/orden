@@ -30,6 +30,8 @@ pub use dialog::{
 };
 pub use environment::DebugEnvironment;
 mod frame_navigation;
+mod kept;
+pub use kept::surface;
 mod keys;
 #[cfg(target_os = "linux")]
 pub use keys::{AskedHook, hear_asked};

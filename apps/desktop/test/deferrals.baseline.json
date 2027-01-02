@@ -166,7 +166,6 @@
   "apps/desktop/src/lib/views/src/drag.svelte.ts": 1,
   "apps/desktop/src/lib/views/src/running.ts": 1,
   "apps/desktop/src/lib/web-backend/src/web/carry-database.ts": 1,
-  "apps/desktop/src/lib/web-tab/src/WebExtensionPopup.svelte": 1,
   "apps/desktop/src/lib/web-tab/src/WebHistory.svelte": 1,
   "apps/desktop/src/lib/web-tab/src/WebTab.svelte": 4,
   "apps/desktop/src/lib/web-tab/src/asked.svelte.ts": 1,

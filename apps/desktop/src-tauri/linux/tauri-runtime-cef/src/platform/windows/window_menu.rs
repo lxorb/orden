@@ -19,8 +19,8 @@ const SPACE: isize = 0x20;
 
 static SHOWING: AtomicBool = AtomicBool::new(false);
 
-pub(crate) fn key_pressed(browser: cef::sys::cef_window_handle_t, event: &cef::KeyEvent) -> bool {
-  let browser = HWND(browser.0 as _);
+pub(crate) fn key_pressed(browser: isize, event: &cef::KeyEvent) -> bool {
+  let browser = HWND(browser as _);
   unsafe {
     if browser.0.is_null() || !IsWindow(Some(browser)).as_bool() {
       return false;

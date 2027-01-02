@@ -412,6 +412,9 @@ where
 /// CEF-specific APIs of [`tauri::webview::WebviewBuilder`].
 #[cfg(feature = "unstable")]
 pub trait WebviewBuilderCefExt {
+  #[must_use]
+  fn in_element(self) -> Self;
+
   /// Sets the browser runtime style.
   ///
   /// See [`RuntimeStyle`] for more information.
@@ -498,6 +501,13 @@ impl<R: Runtime> WebviewBuilderCefExt for tauri::webview::WebviewBuilder<R>
 where
   R::RuntimeWebviewAttributes: AsCefWebviewAttributes,
 {
+  fn in_element(mut self) -> Self {
+    with_cef_webview_attributes(self.runtime_specific_attributes_mut(), |attributes| {
+      attributes.in_element = true;
+    });
+    self
+  }
+
   fn browser_runtime_style(mut self, style: RuntimeStyle) -> Self {
     with_cef_webview_attributes(self.runtime_specific_attributes_mut(), |attributes| {
       attributes.runtime_style = Some(style);

@@ -7,34 +7,25 @@ use std::time::Duration;
 
 use orden_web::engine::{self, devtools, WebData};
 use orden_web::web_tabs;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{
-    AppHandle, LogicalSize, Manager as _, PhysicalPosition, PhysicalSize, Rect as Bounds, Url,
-    Webview, WebviewBuilder, WebviewUrl,
+    AppHandle, LogicalPosition, LogicalSize, Manager as _, Url, Webview, WebviewBuilder, WebviewUrl,
 };
 
 use super::chromium::{evaluated, origin_of};
 
-static SHOWN: Mutex<Option<(String, PhysicalPosition<f64>)>> = Mutex::new(None);
+static SHOWN: Mutex<Option<String>> = Mutex::new(None);
 static WANTED: Mutex<Option<String>> = Mutex::new(None);
-fn laid(rect: &Rect) -> bool {
-    [rect.x, rect.y, rect.width, rect.height].iter().all(|one| one.is_finite())
-        && rect.width > 0.0
-        && rect.height > 0.0
-}
-fn bounds(at: PhysicalPosition<f64>, size: PhysicalSize<u32>) -> Bounds {
-    Bounds { position: at.into(), size: size.into() }
-}
 fn is_wanted(label: &str) -> bool {
     WANTED.held().as_deref() == Some(label)
 }
 const KIND: &str = "extension-popup";
 fn is_shown(label: &str) -> bool {
-    SHOWN.held().as_ref().is_some_and(|(one, _)| one == label)
+    SHOWN.held().as_deref() == Some(label)
 }
 fn shown(app: &AppHandle) -> Option<Webview> {
-    let (label, _) = SHOWN.held().clone()?;
+    let label = SHOWN.held().clone()?;
     app.get_webview(&label)
 }
 const POPUP: Wire<Said> = Wire::new("orden://extension-popup");
@@ -45,18 +36,18 @@ const FLUID: f64 = 380.0;
 const NO_WIDTH: f64 = 100.0;
 const FIRST_WAITS: [u64; 4] = [0, 150, 350, 700];
 const AGAIN_EVERY: u64 = 1000;
+const FRAME: Duration = Duration::from_millis(16);
+const GROWS_IN: u32 = 60;
 static MEASURING: AtomicU64 = AtomicU64::new(0);
-#[derive(Clone, Copy, Debug, Deserialize)]
-pub struct Rect {
-    x: f64,
-    y: f64,
-    width: f64,
-    height: f64,
+#[derive(Serialize)]
+pub struct Opened {
+    label: String,
+    surface: String,
 }
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 enum Said {
-    Size { width: u32, height: u32 },
+    Size { width: u32, height: Option<u32> },
     Failed { problem: String },
     Closed,
 }
@@ -65,17 +56,23 @@ pub async fn extension_popup_open(
     webview: Webview,
     id: String,
     tab: String,
-    rect: Rect,
-) -> Result<Option<String>, String> {
-    if !laid(&rect) {
-        return Ok(None);
-    }
+) -> Result<Option<Opened>, String> {
     let label = web_tabs::own_page(KIND);
     *WANTED.held() = Some(label.clone());
-    loop {
-        let trying = opened(webview.clone(), id.clone(), tab.clone(), rect, label.clone());
-        if let ControlFlow::Break(said) = trying.await? {
-            return Ok(said);
+    let built = loop {
+        let trying = opened(webview.clone(), id.clone(), tab.clone(), label.clone());
+        if let ControlFlow::Break(built) = trying.await? {
+            break built;
+        }
+    };
+    let Some(view) = built else {
+        return Ok(None);
+    };
+    match engine::surface(&webview, &view).await {
+        Ok(surface) => Ok(Some(Opened { label, surface })),
+        Err(problem) => {
+            extension_popup_close(webview.app_handle().clone(), Some(label)).await;
+            Err(problem)
         }
     }
 }
@@ -83,9 +80,8 @@ async fn opened(
     webview: Webview,
     id: String,
     tab: String,
-    rect: Rect,
     label: String,
-) -> Result<ControlFlow<Option<String>>, String> {
+) -> Result<ControlFlow<Option<Webview>>, String> {
     let under = web_tabs::label_of(&tab);
     let data = under.as_deref().map_or(Ok(WebData::GLOBAL), web_tabs::data_of)?;
     let app = webview.app_handle().clone();
@@ -99,7 +95,7 @@ async fn opened(
     let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(blank))
         .disable_drag_drop_handler()
         .on_navigation(web_tabs::tab_may_open);
-    let builder = engine::web_store(builder, &app, &data).await?;
+    let builder = engine::in_element(engine::web_store(builder, &app, &data).await?)?;
     let measuring = app.clone();
     let builder = builder.on_page_load(move |view, payload| {
         if !matches!(payload.event(), tauri::webview::PageLoadEvent::Finished) {
@@ -138,13 +134,12 @@ async fn opened(
             .and_then(|page| building.get_webview(&page))
             .filter(|page| !web_tabs::is_private(page.label()))
             .and_then(|page| page.url().ok().map(|url| (page, String::from(url))));
-        let scale = orden_web::page_scale::of(&window);
-        let at = PhysicalPosition::new(rect.x * scale, rect.y * scale);
-        engine::add_child(&window, builder, at, LogicalSize::new(SMALLEST, SMALLEST))
+        let (at, size) = (LogicalPosition::new(0.0, 0.0), LogicalSize::new(SMALLEST, SMALLEST));
+        engine::add_child(&window, builder, at, size)
             .map(|view| {
-                *SHOWN.held() = Some((label.clone(), at));
+                *SHOWN.held() = Some(label);
                 sent(&building, &view, &address, over);
-                ControlFlow::Break(Some(label))
+                ControlFlow::Break(Some(view))
             })
             .map_err(|error| format!("that popup could not be opened: {error}"))
     };
@@ -154,25 +149,6 @@ async fn opened(
     })
     .map_err(|error| error.to_string())?;
     waiting.recv().await.unwrap_or_else(|| Err("that popup was never built".into()))
-}
-#[tauri::command]
-pub fn extension_popup_place(app: AppHandle, rect: Rect) {
-    if !laid(&rect) {
-        return;
-    }
-    if let Some(view) = shown(&app) {
-        let _doing = orden_crashes::stall::doing("extension_popup_place");
-        let scale = orden_web::page_scale::of(&view.window());
-        let at = PhysicalPosition::new(rect.x * scale, rect.y * scale);
-        if let Some((_, placed)) = SHOWN.held().as_mut() {
-            *placed = at;
-        }
-        let size = PhysicalSize::new(
-            pixels(rect.width.max(1.0) * scale),
-            pixels(rect.height.max(1.0) * scale),
-        );
-        let _ = view.set_bounds(bounds(at, size));
-    }
 }
 #[tauri::command]
 #[allow(clippy::unused_async)]
@@ -194,12 +170,11 @@ pub fn app_reloaded(app: &AppHandle, window: &str) {
     }
 }
 fn closed(app: &AppHandle) {
-    let Some((label, _)) = SHOWN.held().take() else {
+    let Some(label) = SHOWN.held().take() else {
         return;
     };
     if let Some(view) = app.get_webview(&label) {
         let _doing = orden_crashes::stall::doing("extension popup: closing");
-        orden_web::keyboard::closed(app, &label);
         let _ = view.close();
     }
 }
@@ -270,51 +245,63 @@ fn sent(app: &AppHandle, view: &Webview, address: &Url, over: Option<(Webview, S
                 call(&view, method, params);
             }
         }
-        let going = app.clone();
         let _ = app.run_on_main_thread(move || {
             if is_shown(view.label()) {
-                let _ = view.show();
-                orden_web::keyboard::over(&going, view.window().label(), view.label());
                 engine::go(&view, &address);
             }
         });
     });
 }
+#[derive(serde::Deserialize)]
+struct Laid {
+    width: f64,
+    height: f64,
+    ratio: f64,
+    room: f64,
+}
+impl Laid {
+    fn fills(&self, wide: u32) -> bool {
+        (self.room + 1.0) * sane(self.ratio) >= f64::from(wide)
+    }
+}
 fn measure(app: &AppHandle, view: &Webview) {
     let mine = MEASURING.fetch_add(1, Ordering::SeqCst) + 1;
-    let mut shown = (pixels(SMALLEST), pixels(SMALLEST));
+    let (mut wide, mut high) = (pixels(SMALLEST), None);
     for wait in FIRST_WAITS.into_iter().chain(std::iter::repeat(AGAIN_EVERY)) {
         std::thread::sleep(Duration::from_millis(wait));
         if !is_shown(view.label()) || MEASURING.load(Ordering::SeqCst) != mine {
             return;
         }
-        let Some((width, _, ratio)) = laid_out(view) else {
+        let Some(Laid { width, ratio, .. }) = laid_out(view) else {
             continue;
         };
         let width = if width < NO_WIDTH { FLUID } else { width };
-        let width = physical(width.clamp(SMALLEST, WIDEST), ratio).max(shown.0);
-        if width != shown.0 {
-            resized(app, view.label(), (width, shown.1), None);
-            std::thread::sleep(Duration::from_millis(30));
+        let width = physical(width.clamp(SMALLEST, WIDEST), ratio).max(wide);
+        if width != wide {
+            wide = width;
+            said(app, view, wide, high);
         }
-        let Some((_, height, ratio)) = laid_out(view) else {
+        let Some(Laid { height, ratio, .. }) = grown(view, wide) else {
             continue;
         };
-        let wanted = (width, physical(height.clamp(SMALLEST, TALLEST), ratio).max(shown.1));
-        if wanted == shown {
-            continue;
+        let height = physical(height.clamp(SMALLEST, TALLEST), ratio).max(high.unwrap_or(0));
+        if high != Some(height) {
+            high = Some(height);
+            said(app, view, wide, high);
         }
-        shown = wanted;
-        let (width, height) = panel(shown, orden_web::page_scale::of(&view.window()));
-        resized(app, view.label(), shown, Some(Said::Size { width, height }));
     }
+}
+fn grown(view: &Webview, wide: u32) -> Option<Laid> {
+    (0..GROWS_IN).find_map(|_| {
+        std::thread::sleep(FRAME);
+        laid_out(view).filter(|laid| laid.fills(wide))
+    })
 }
 fn physical(css: f64, ratio: f64) -> u32 {
     pixels(css * sane(ratio))
 }
-fn panel((width, height): (u32, u32), ui: f64) -> (u32, u32) {
-    let ui = sane(ui);
-    (pixels(f64::from(width) / ui), pixels(f64::from(height) / ui))
+fn panel(length: u32, ui: f64) -> u32 {
+    pixels(f64::from(length) / sane(ui))
 }
 fn sane(ratio: f64) -> f64 {
     if ratio.is_finite() && ratio > 0.0 {
@@ -323,16 +310,13 @@ fn sane(ratio: f64) -> f64 {
         1.0
     }
 }
-fn resized(app: &AppHandle, label: &str, (width, height): (u32, u32), said: Option<Said>) {
-    let (sizing, label) = (app.clone(), label.to_owned());
+fn said(app: &AppHandle, view: &Webview, wide: u32, high: Option<u32>) {
+    let ui = orden_web::page_scale::of(&view.window());
+    let said = Said::Size { width: panel(wide, ui), height: high.map(|high| panel(high, ui)) };
+    let (telling, label) = (app.clone(), view.label().to_owned());
     let _ = app.run_on_main_thread(move || {
-        let shown = SHOWN.held().clone().filter(|(one, _)| *one == label);
-        if let Some((at, view)) = shown.and_then(|(_, at)| Some((at, sizing.get_webview(&label)?)))
-        {
-            let _ = view.set_bounds(bounds(at, PhysicalSize::new(width, height)));
-            if let Some(said) = said {
-                let _ = POPUP.tell_all(&sizing, &said);
-            }
+        if is_shown(&label) {
+            let _ = POPUP.tell_all(&telling, &said);
         }
     });
 }
@@ -340,8 +324,8 @@ fn resized(app: &AppHandle, label: &str, (width, height): (u32, u32), said: Opti
 fn pixels(length: f64) -> u32 {
     length.ceil().max(0.0) as u32
 }
-const ASK: &str = "(() => { const root = document.documentElement, body = document.body, own = root.getAttribute('style'); root.removeAttribute('style'); const size = [Math.max(root.scrollWidth, body ? body.scrollWidth : 0), Math.max(root.scrollHeight, body ? body.scrollHeight : 0)]; if (own !== null) root.setAttribute('style', own); return [...size, devicePixelRatio] })()";
-fn laid_out(view: &Webview) -> Option<(f64, f64, f64)> {
+const ASK: &str = "(() => { const root = document.documentElement, body = document.body, own = root.getAttribute('style'); root.removeAttribute('style'); const size = [Math.max(root.scrollWidth, body ? body.scrollWidth : 0), Math.max(root.scrollHeight, body ? body.scrollHeight : 0)]; if (own !== null) root.setAttribute('style', own); return { width: size[0], height: size[1], ratio: devicePixelRatio, room: innerWidth } })()";
+fn laid_out(view: &Webview) -> Option<Laid> {
     serde_json::from_value(evaluated(view, ASK, PATIENCE)?).ok()
 }
 #[cfg(test)]
@@ -361,10 +345,10 @@ mod tests {
     #[test]
     fn the_popup_that_is_open_is_closed_once() {
         let (open, other) = (fresh_label(), fresh_label());
-        *SHOWN.held() = Some((open.clone(), PhysicalPosition::new(1.0, 2.0)));
+        *SHOWN.held() = Some(open.clone());
         assert!(is_shown(&open));
         assert!(!is_shown(&other));
-        assert_eq!(SHOWN.held().take().map(|(label, _)| label), Some(open.clone()));
+        assert_eq!(SHOWN.held().take(), Some(open.clone()));
         assert!(!is_shown(&open));
     }
     #[test]
@@ -435,32 +419,23 @@ mod tests {
             for ui in [1.0, 1.1, 1.25, 1.5, 1.875, 2.0, 2.5, 3.0] {
                 for css in [25.0, 99.5, 380.0, 417.3, 600.0, 800.0] {
                     let drawn = physical(css, ratio);
-                    let (width, height) = panel((drawn, drawn), ui);
-                    assert_eq!(width, height);
-                    let under = f64::from(width) * ui;
+                    let under = f64::from(panel(drawn, ui)) * ui;
                     assert!(
                         under >= f64::from(drawn) && under < f64::from(drawn) + ui,
                         "a {css} px popup at {ratio} under a panel at {ui}: {drawn} drawn, {under} held"
                     );
+                    let laid = |under: f64| Laid {
+                        width: css,
+                        height: css,
+                        ratio,
+                        room: (under / ratio).floor(),
+                    };
+                    assert!(laid(under).fills(drawn), "{css} at {ratio} in {under} at {ui}");
+                    assert_eq!(laid(25.0 * ratio).fills(drawn), css <= 25.0);
                 }
             }
         }
         assert_eq!(physical(100.0, f64::NAN), 100);
-        assert_eq!(panel((100, 50), 0.0), (100, 50));
-    }
-    #[test]
-    fn a_popup_is_never_put_where_its_panel_is_not_drawn() {
-        let rect = |x: f64, y: f64, width: f64, height: f64| Rect { x, y, width, height };
-        assert!(laid(&rect(640.0, 75.0, 25.0, 25.0)));
-        assert!(laid(&rect(0.0, 0.0, 1.0, 1.0)));
-        for hidden in [
-            rect(0.0, 0.0, 0.0, 0.0),
-            rect(640.0, 75.0, 0.0, 25.0),
-            rect(640.0, 75.0, 25.0, -1.0),
-            rect(f64::NAN, 75.0, 25.0, 25.0),
-            rect(640.0, 75.0, f64::INFINITY, 25.0),
-        ] {
-            assert!(!laid(&hidden), "{hidden:?}");
-        }
+        assert_eq!(panel(100, 0.0), 100);
     }
 }

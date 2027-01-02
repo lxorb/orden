@@ -29,6 +29,7 @@ use tauri_utils::{
 use url::Url;
 
 use crate::cef_impl::{client as browser_client, cookie, request_context, request_handler};
+use crate::kept::Seen;
 use crate::listeners::{Listener, Listeners};
 use crate::runtime::{CefRuntime, Message, RuntimeContext, WinitCefApp};
 use crate::window::AppWindow;
@@ -479,6 +480,26 @@ pub(crate) enum WebviewMessage {
   OnDevToolsProtocol(Listener<DevToolsProtocol>, Sender<Result<()>>),
 }
 
+impl WebviewMessage {
+  fn needs_its_own_window(&self) -> bool {
+    matches!(
+      self,
+      Self::Show
+        | Self::Hide
+        | Self::SetFocus
+        | Self::SetPosition(_)
+        | Self::SetSize(_)
+        | Self::SetBounds(_)
+        | Self::SetAutoResize(_)
+        | Self::SetBackgroundColor(_)
+        | Self::Reparent(..)
+        | Self::Bounds(_)
+        | Self::Position(_)
+        | Self::Size(_)
+    )
+  }
+}
+
 /// A webview's bounds expressed as a fraction of its parent window, used to
 /// reposition/resize auto-resize webviews when the parent window changes size.
 #[derive(Clone, Copy)]
@@ -518,6 +539,7 @@ pub(crate) struct AppWebview {
   pub(crate) devtools_enabled: bool,
   pub(crate) listeners: Listeners<WebviewEvent>,
   pub(crate) bounds_rate: Option<BoundsRate>,
+  pub(crate) seen: Seen,
   shown: Arc<AtomicBool>,
 }
 
@@ -614,7 +636,8 @@ impl<T: UserEvent> WinitCefApp<T> {
     // Windows/macOS use the native window/view; Linux uses the GTK content-area
     // X11 host so CEF children cannot cover GTK UI like menus.
     let attributes = &pending.webview_attributes;
-    let shown = attributes.focus || attributes.bounds.is_none();
+    let in_element = pending.runtime_specific_attributes.in_element;
+    let shown = in_element || attributes.focus || attributes.bounds.is_none();
     let parent = appwindow.cef_host_handle();
     #[cfg(target_os = "linux")]
     let parent = if shown { parent } else { appwindow.unseen_host_handle() };
@@ -650,7 +673,9 @@ impl<T: UserEvent> WinitCefApp<T> {
     // pin it, so Chromium's focus raise cannot reshuffle them behind our back
     // and bury an overlay webview under the one that fills the window.
     #[cfg(windows)]
-    child.raise_to_top();
+    if child.seen == Seen::Window {
+      child.raise_to_top();
+    }
 
     #[cfg(target_os = "macos")]
     if crate::accessibility::asked() {
@@ -676,12 +701,21 @@ impl<T: UserEvent> WinitCefApp<T> {
     mut pending: PendingWebview<T, CefRuntime<T>>,
   ) -> Option<AppWebview> {
     let shown = Arc::new(AtomicBool::new(shown));
-    let bounds_rate = compute_child_bounds_rate(
-      pending.webview_attributes.bounds.as_ref(),
-      pending.webview_attributes.auto_resize,
-      parent_size,
-      scale,
-    );
+    #[cfg(windows)]
+    let over = parent.0 as isize;
+    #[cfg(not(windows))]
+    let over = parent as isize;
+    let (seen, bounds_rate) = if pending.runtime_specific_attributes.in_element {
+      (Seen::Element { over }, None)
+    } else {
+      let rate = compute_child_bounds_rate(
+        pending.webview_attributes.bounds.as_ref(),
+        pending.webview_attributes.auto_resize,
+        parent_size,
+        scale,
+      );
+      (Seen::Window, rate)
+    };
     let devtools_enabled = context.devtools_allowed
       && (cfg!(debug_assertions) || cfg!(feature = "devtools"))
       && pending.webview_attributes.devtools.unwrap_or(true);
@@ -807,6 +841,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         popup_family: Arc::downgrade(&popup_family),
         opener: None,
         shown: shown.clone(),
+        seen,
         handlers,
         sender: context.sender.clone(),
         own_page: (!uri_scheme_protocols.is_empty()).then(|| {
@@ -823,6 +858,8 @@ impl<T: UserEvent> WinitCefApp<T> {
       position: PhysicalPosition::new(0, 0).into(),
       size: parent_size.into(),
     });
+    let size = bounds.size.to_logical::<i32>(scale);
+    let size = cef::Size { width: size.width, height: size.height };
     #[cfg(not(target_os = "macos"))]
     let bounds = bounds.to_physical::<i32, i32>(scale);
     #[cfg(target_os = "macos")]
@@ -902,6 +939,15 @@ impl<T: UserEvent> WinitCefApp<T> {
         &custom_scheme_domain_names,
       ));
       let mut create = || {
+        if seen != Seen::Window {
+          return crate::kept::browser(
+            &mut client,
+            &initial_url,
+            &settings,
+            &mut request_context,
+            size.clone(),
+          );
+        }
         cef::browser_host_create_browser_sync(
           Some(&window_info),
           Some(&mut client),
@@ -913,8 +959,10 @@ impl<T: UserEvent> WinitCefApp<T> {
       };
       #[cfg(windows)]
       let made = match &born {
-        Some((parent, bounds)) => crate::platform::born_where_asked(*parent, bounds, create),
-        None => create(),
+        Some((parent, bounds)) if seen == Seen::Window => {
+          crate::platform::born_where_asked(*parent, bounds, create)
+        }
+        _ => create(),
       };
       #[cfg(not(windows))]
       let made = create();
@@ -989,6 +1037,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         devtools_enabled,
         listeners: Default::default(),
         bounds_rate,
+        seen,
         shown,
       })
     })
@@ -1002,6 +1051,15 @@ impl<T: UserEvent> WinitCefApp<T> {
   ) {
     // If the runtime is exiting, don't process any more messages to avoid macOS crash on exit.
     if self.state.exiting {
+      return;
+    }
+
+    if message.needs_its_own_window()
+      && self.state.windows.get(&window_id).is_some_and(|window| {
+        let page = window.children.iter().find(|child| child.webview_id == webview_id);
+        page.is_some_and(|page| page.seen != Seen::Window)
+      })
+    {
       return;
     }
 
@@ -1166,15 +1224,16 @@ impl<T: UserEvent> WinitCefApp<T> {
           .frame_navigation_state
           .observe_document(&child.browser);
         let dialogs = child.dialogs.snapshot(document.as_ref());
+        let own = (child.seen == Seen::Window).then_some(child);
         let snapshot = WebviewSnapshot {
           browser_id: child.browser_id,
           dialogs,
           document,
           window_label: Some(appwindow.label.clone()),
           window: Some(appwindow.lifetime.clone()),
-          parent_matches: child.native_parent_matches(appwindow),
-          bounds: child.bounds(),
-          visible: child.native_visible(),
+          parent_matches: own.and_then(|child| child.native_parent_matches(appwindow)),
+          bounds: own.and_then(AppWebview::bounds),
+          visible: own.and_then(AppWebview::native_visible),
         };
         let mut native = Webview::new(
           child.browser.clone(),
@@ -1433,6 +1492,7 @@ pub enum RuntimeStyle {
 ///   can take the accelerators back with [`ChromeCommandGroup::History`].
 #[derive(Default, Clone)]
 pub struct CefWebviewAttributes {
+  pub in_element: bool,
   /// The browser runtime style, see [`RuntimeStyle`]. CEF picks one when not set.
   pub runtime_style: Option<RuntimeStyle>,
   /// Observer of the native lifecycle events of every frame of the webview.
@@ -1473,6 +1533,7 @@ impl std::fmt::Debug for CefWebviewAttributes {
   fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
     formatter
       .debug_struct("CefWebviewAttributes")
+      .field("in_element", &self.in_element)
       .field("runtime_style", &self.runtime_style)
       .field("frame_event_handler", &self.frame_event_handler.is_some())
       .field(

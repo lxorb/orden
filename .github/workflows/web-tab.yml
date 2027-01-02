@@ -15,6 +15,7 @@ on:
       - apps/desktop/src/lib/ui-kit/src/outside-drops.ts
       - scripts/web-tab-drive.py
       - scripts/page-end-drive.py
+      - scripts/extension-popup-drive.py
       - scripts/workspace-restore-drive.py
       - apps/desktop/src/lib/workspace/src/workspace.svelte.ts
       - scripts/html-file-drive.py
@@ -209,6 +210,17 @@ jobs:
         timeout-minutes: 10
         run: |
           drive=(scripts/page-end-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
+          esac
+
+      - name: An extension's popup has the keyboard, the page has it after, and the app outlives its own renderer
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' extension-popup ')) }}
+        timeout-minutes: 10
+        run: |
+          drive=(scripts/extension-popup-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
             Windows) python "${drive[@]}" ;;

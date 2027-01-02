@@ -12,6 +12,7 @@ use tauri_runtime::{
 
 use crate::{
   cef_impl::lent::given_back,
+  kept::Seen,
   macros::wrap_with_args,
   runtime::{CefRuntime, Message, NewWindowOpener, RuntimeContext},
 };
@@ -104,13 +105,16 @@ wrap_with_args! {
     frame_navigation_state: crate::FrameNavigationState,
     popup_family: Weak<crate::popup::PopupFamily>,
     opener: Option<crate::popup::PopupRequest>,
+    seen: Seen,
     create_popup: Arc<PopupClientFactory>,
   }
 
   impl LifeSpanHandler {
     fn on_after_created(&self, browser: Option<&mut Browser>) {
       #[cfg(windows)]
-      if let Some(host) = browser.as_deref().and_then(|browser| browser.host()) {
+      if self.seen == Seen::Window
+        && let Some(host) = browser.as_deref().and_then(|browser| browser.host())
+      {
         crate::platform::let_go_of_drops_in_time(host.window_handle());
       }
       if let (Some(browser), Some(opener)) = (browser.as_deref(), self.opener.as_ref()) {
@@ -225,7 +229,7 @@ wrap_with_args! {
     /// On Linux the default only closes the browser's own X11 child window (and
     /// calls `WindowDestroyed` itself), so the default is already correct there.
     fn do_close(&self, browser: Option<&mut Browser>) -> std::os::raw::c_int {
-      if browser.as_ref().is_none_or(|browser| browser.is_popup() != 0) {
+      if self.seen != Seen::Window || browser.as_ref().is_none_or(|browser| browser.is_popup() != 0) {
         return 0;
       }
       #[cfg(any(target_os = "macos", windows))]
