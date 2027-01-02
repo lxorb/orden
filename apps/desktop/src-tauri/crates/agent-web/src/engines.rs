@@ -183,8 +183,9 @@ impl Page<'_> {
         }
         Ok(())
     }
-    pub fn may_press(&self, key: &Key) -> Result<(), Answer> {
-        if let Some(facts) = self.active_facts()? {
+    pub(crate) fn may_press(&self, key: &Key) -> Result<Option<String>, Answer> {
+        let held = self.active()?;
+        if let Some((facts, _)) = &held {
             if facts.picker() && key.opens_a_picker() {
                 return Err(bad("that key would open a list of the engine's own: use browser_select or browser_fill_form"));
             }
@@ -195,7 +196,7 @@ impl Page<'_> {
                 ));
             }
         }
-        Ok(())
+        Ok(held.and_then(|(_, session)| session))
     }
 }
 #[cfg(test)]

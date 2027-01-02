@@ -688,24 +688,28 @@ impl Page<'_> {
         self.within(patience_in(session), session, "DOMSnapshot.captureSnapshot", &asked).ok()
     }
     pub(crate) fn active_facts(&self) -> Result<Option<Facts>, Answer> {
+        Ok(self.active()?.map(|(facts, _)| facts))
+    }
+    pub(crate) fn active(&self) -> Result<Option<(Facts, Option<String>)>, Answer> {
         let Some((facts, object)) = self.active_in(None, self.own_world()?)? else {
             return Ok(None);
         };
         if matches!(facts.tag.as_str(), "body" | "html") {
-            return Ok(Some(self.active_in_a_frame().unwrap_or(facts)));
+            return Ok(Some(self.active_in_a_frame().unwrap_or((facts, None))));
         }
         let Some(frame) = self.frame_held(None, &object) else {
-            return Ok(Some(facts));
+            return Ok(Some((facts, None)));
         };
         let session = self.frame_by_id(&frame).map(|one| one.session);
-        let session = session.as_deref();
-        let inner = match self.world_of_frame(session, &frame) {
-            Ok(world) => self.active_in(session, world)?,
+        let inner = match self.world_of_frame(session.as_deref(), &frame) {
+            Ok(world) => self.active_in(session.as_deref(), world)?,
             Err(_) => None,
         };
         match inner {
-            Some((facts, object)) if self.frame_held(session, &object).is_none() => {
-                Ok(Some(facts))
+            Some((facts, object))
+                if self.frame_held(session.as_deref(), &object).is_none() =>
+            {
+                Ok(Some((facts, session)))
             }
             _ => Err(failed("the keyboard is in a frame Orden cannot read: take a snapshot, and press or type there by ref")),
         }
@@ -714,7 +718,7 @@ impl Page<'_> {
         let said = self.asked_in(session, DESCRIBE, &json!({ "objectId": object }))?;
         frame_of_holder(said.get("node")?)
     }
-    fn active_in_a_frame(&self) -> Option<Facts> {
+    fn active_in_a_frame(&self) -> Option<(Facts, Option<String>)> {
         let frames = self.heard().seen().frames();
         let mut held = None;
         for (_, frame) in frames {
@@ -731,9 +735,9 @@ impl Page<'_> {
             let focused =
                 self.asked_in(session, EVALUATE, &evaluating("document.hasFocus()", world));
             if focused.and_then(|said| value_in(&said)) == Some(json!(true)) {
-                return Some(facts);
+                return Some((facts, Some(frame.session)));
             }
-            held.get_or_insert(facts);
+            held.get_or_insert((facts, None));
         }
         held
     }
@@ -1192,11 +1196,12 @@ impl Page<'_> {
         self.run_in_page(element, placing, &[])?;
         if text.is_empty() {
             if replace {
-                self.press_key(&keys::chord("Delete").map_err(failed)?)?;
+                let key = keys::chord("Delete").map_err(failed)?;
+                self.press_key(element.session.as_deref(), &key)?;
             }
             return Ok(());
         }
-        self.call("Input.insertText", &json!({ "text": text })).map(|_| ())
+        self.call_on(element, "Input.insertText", &json!({ "text": text })).map(|_| ())
     }
     fn set_value(&self, element: &Element, text: &str) -> Result<(), Answer> {
         let said = self.run_in_page(
@@ -1265,33 +1270,35 @@ impl Page<'_> {
         Ok(now.as_bool() != Some(wanted))
     }
     pub(crate) fn press(&self, key: &Key) -> Result<(), Answer> {
-        self.may_press(key)?;
+        let held = self.may_press(key)?;
         let before = self.navigations();
-        self.press_key(key)?;
+        self.press_key(held.as_deref(), key)?;
         self.settle(before);
         Ok(())
     }
     pub(crate) fn press_in_page(&self, key: &Key) -> Result<(), Answer> {
-        self.may_press(key)?;
-        let found =
-            self.call(EVALUATE, &json!({ "expression": format!("{ACTIVE} || document.body") }))?;
+        let held = self.may_press(key)?;
+        let call = |method: &str, params: &Value| {
+            self.ask(held.as_deref(), method, params).map_err(failed)
+        };
+        let found = call(EVALUATE, &json!({ "expression": format!("{ACTIVE} || document.body") }))?;
         let object = text_in(&found, "/result/objectId")
             .ok_or_else(|| failed("the page has nothing to press a key in"))?;
         let before = self.navigations();
         let pressed = by_value(&[json!(key.name), json!(key.code), json!(key.modifiers)]);
-        let said = self.call(CALL, &calling(&object, IN_PAGE_KEY, &pressed))?;
+        let said = call(CALL, &calling(&object, IN_PAGE_KEY, &pressed))?;
         if value_in(&said).is_some_and(|went| went == "type") {
             if let Some(text) = key.text.as_deref() {
                 let text = if text == "\r" { "\n" } else { text };
-                self.call("Input.insertText", &json!({ "text": text }))?;
+                call("Input.insertText", &json!({ "text": text }))?;
             }
         }
         self.settle(before);
         Ok(())
     }
-    fn press_key(&self, key: &Key) -> Result<(), Answer> {
+    fn press_key(&self, held: Option<&str>, key: &Key) -> Result<(), Answer> {
         for event in key.events() {
-            self.call("Input.dispatchKeyEvent", &event)?;
+            self.ask(held, "Input.dispatchKeyEvent", &event).map_err(failed)?;
         }
         Ok(())
     }
