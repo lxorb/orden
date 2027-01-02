@@ -7,7 +7,7 @@
   import { onDestroy } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fade, fly, localNumber, scale, slide } from '../../../platform/src/api'
-  import { longPress } from '../../../ui-kit/src/api'
+  import { longPress, viewport } from '../../../ui-kit/src/api'
   import { EditWords } from '../../../ui-controls/src/api'
   import { host } from './host'
   import { Avatar } from '../../../faces/src/api'
@@ -15,6 +15,7 @@
   import { drawing, Glyph } from '../../../chat-kit/src/api'
   import type { ChatPage } from './chat.svelte'
   import Gallery from './Gallery.svelte'
+  import HoverBar from './HoverBar.svelte'
   import { markMentions } from './marks'
   import NoteCard from './NoteCard.svelte'
   import { cardTarget } from './note-card'
@@ -36,6 +37,7 @@
     column,
     arrivedAfter,
     inReplies = false,
+    acting,
     onmenu,
   }: {
     message: Shown
@@ -45,8 +47,10 @@
     column: number
     arrivedAfter: number
     inReplies?: boolean
+    acting: string | null | undefined
     onmenu: (event: MouseEvent, message: Message) => void
   } = $props()
+  const acted = $derived(acting === message.id)
   const flashed = $derived(page.flashed === message.id)
   function unflash() {
     if (flashed) page.flashed = null
@@ -126,6 +130,7 @@
 <div
   class="message"
   class:head
+  class:acted
   class:lit={!inReplies && page.lit === message.id}
   class:flash={flashed}
   class:pending
@@ -299,6 +304,9 @@
       </span>
     {/if}
   </div>
+  {#if acted && !viewport.touch && !inReplies && !pending && !message.deleted && !editing}
+    <HoverBar {page} {message} inside={head} {onmenu} />
+  {/if}
 </div>
 
 <style>
@@ -322,6 +330,9 @@
   }
   :global([data-touch]) .message.head {
     padding-top: calc(2 * var(--line-room));
+  }
+  .message.acted {
+    background: var(--surface-hover);
   }
   .message.editing {
     background: var(--surface-selected);
@@ -368,7 +379,7 @@
     white-space: nowrap;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
-  .message:hover .hover-time,
+  .message.acted .hover-time,
   .message.lit .hover-time {
     opacity: 1;
   }

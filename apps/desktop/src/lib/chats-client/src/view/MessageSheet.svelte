@@ -13,9 +13,21 @@
   let held = $state.raw<{ message: Message; at: Box } | null>(null)
   const message = $derived(held?.message ?? null)
   const rows = $derived(message ? messageMenu(page, message, { answer, touch: true }) : [])
+  let pointed = $state<string | null>(null)
+  let asked = $state.raw<{ id: string; menu: number } | null>(null)
+  export function point(event: PointerEvent): void {
+    if (event.pointerType !== 'mouse' || viewport.touch) return
+    const row = event.type === 'pointerleave' ? null : (event.target as Element).closest('[data-message]')
+    pointed = row?.getAttribute('data-message') ?? null
+  }
+  export function acting(): string | null {
+    if (message) return message.id
+    if (menu.open && menu.which === asked?.menu) return asked.id
+    return page.picking?.message ?? pointed
+  }
   export function show(event: MouseEvent, message: Message): void {
     if (!viewport.touch) {
-      menu.show('chat', event, messageMenu(page, message, { answer }))
+      asked = { id: message.id, menu: menu.show('chat', event, messageMenu(page, message, { answer })) }
       return
     }
     event.preventDefault()

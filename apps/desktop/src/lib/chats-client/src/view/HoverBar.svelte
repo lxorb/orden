@@ -1,7 +1,6 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { boxOf } from '../../../ui-kit/src/api'
-  import { dur, fade } from '../../../platform/src/api'
   import { Glyph } from '../../../chat-kit/src/api'
   import type { ChatPage } from './chat.svelte'
   import { forward } from './forward'
@@ -11,19 +10,18 @@
   const {
     page,
     message,
-    top,
+    inside,
     onmenu,
-  }: { page: ChatPage; message: Message; top: number; onmenu: (event: MouseEvent, message: Message) => void } = $props()
+  }: {
+    page: ChatPage
+    message: Message
+    inside: boolean
+    onmenu: (event: MouseEvent, message: Message) => void
+  } = $props()
   const quick = $derived(quickReactions.first(3))
 </script>
 
-<div
-  class="bar orden-layer"
-  style:top="{top}px"
-  role="toolbar"
-  aria-label={message.body.slice(0, 40)}
-  transition:fade={{ duration: dur(100) }}
->
+<div class="bar orden-layer" class:inside role="toolbar" aria-label={message.body.slice(0, 40)}>
   {#if page.canPost}
     {#each quick as emoji (emoji)}
       <button
@@ -68,12 +66,18 @@
 <style>
   .bar {
     position: absolute;
+    top: 0;
     right: var(--space-3);
     z-index: var(--z-lifted);
     display: flex;
     gap: 1px;
     padding: var(--space-half);
-    translate: 0 -55%;
+    translate: 0 -50%;
+    user-select: none;
+  }
+  .bar.inside {
+    top: var(--space-half);
+    translate: none;
   }
   .one {
     --glyph-size: 16px;
