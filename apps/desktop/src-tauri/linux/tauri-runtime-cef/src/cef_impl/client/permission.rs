@@ -53,6 +53,8 @@ use cef::sys::cef_permission_request_types_t as PermissionType;
 use cef::*;
 use tauri_runtime::webview::{PermissionKind, PermissionResponse};
 
+use crate::kept::Seen;
+
 /// The application's answer to a permission request, as
 /// `PendingWebview::permission_request_handler` carries it.
 ///
@@ -184,6 +186,7 @@ wrap_permission_handler! {
     permission_request_handler: Option<Arc<PermissionRequestHandler>>,
     window: tauri_runtime::window::WindowId,
     ask: Option<Arc<crate::PermissionAskHandler>>,
+    seen: Seen,
   }
 
   impl PermissionHandler {
@@ -230,7 +233,7 @@ wrap_permission_handler! {
         AppDecision::NoOpinion => {
           if !grants_desktop_capture(requested_permissions)
             && let (Some(ask), Some(browser), Some(callback)) = (&self.ask, browser_id, &callback)
-            && let Some(asks) = asks_of(requested_permissions, media_permission_kind)
+            && let Some(asks) = asks_of(requested_permissions, media_permission_name)
           {
             let origin = requesting_origin.map(ToString::to_string);
             let waiting = crate::permission_ask::Waiting::Media(
@@ -242,6 +245,13 @@ wrap_permission_handler! {
             if crate::permission_ask::ask(ask, self.window, browser, origin.unwrap_or_default(), asks, waiting).is_ok() {
               return 1;
             }
+          }
+          if self.seen != Seen::Window && !grants_desktop_capture(requested_permissions) {
+            let Some(callback) = callback else {
+              return 0;
+            };
+            callback.cancel();
+            return 1;
           }
           // Chrome style displays the permission request UI and records the outcome as a
           // content setting. That content setting is what keeps `enumerateDevices()` from
@@ -313,13 +323,20 @@ wrap_permission_handler! {
         }
         AppDecision::NoOpinion => {
           if let (Some(ask), Some(browser), Some(callback)) = (&self.ask, browser_id, &callback)
-            && let Some(asks) = asks_of(requested_permissions, permission_kind)
+            && let Some(asks) = asks_of(requested_permissions, permission_name)
           {
             let origin = requesting_origin.map(ToString::to_string).unwrap_or_default();
             let waiting = crate::permission_ask::Waiting::Prompt(prompt_id, (*callback).clone());
             if crate::permission_ask::ask(ask, self.window, browser, origin, asks, waiting).is_ok() {
               return 1;
             }
+          }
+          if self.seen != Seen::Window {
+            let Some(callback) = callback else {
+              return 0;
+            };
+            callback.cont(PermissionRequestResult::DISMISS);
+            return 1;
           }
           // Chrome style displays the permission prompt UI.
           if !is_alloy_style(host.as_ref()) {
@@ -354,10 +371,35 @@ wrap_permission_handler! {
   }
 }
 
-fn asks_of(requested: u32, kind: fn(u32) -> PermissionKind) -> Option<Vec<&'static str>> {
+const NAMED: &[(PermissionType, &str)] = &[
+  (PermissionType::CEF_PERMISSION_TYPE_IDLE_DETECTION, "idle"),
+  (PermissionType::CEF_PERMISSION_TYPE_STORAGE_ACCESS, "storage"),
+  (PermissionType::CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS, "storage"),
+  (PermissionType::CEF_PERMISSION_TYPE_LOCAL_NETWORK_ACCESS_DEPRECATED, "network"),
+  (PermissionType::CEF_PERMISSION_TYPE_LOCAL_NETWORK, "network"),
+  (PermissionType::CEF_PERMISSION_TYPE_LOOPBACK_NETWORK, "network"),
+  (PermissionType::CEF_PERMISSION_TYPE_KEYBOARD_LOCK, "keyboard"),
+  (PermissionType::CEF_PERMISSION_TYPE_REGISTER_PROTOCOL_HANDLER, "links"),
+  (PermissionType::CEF_PERMISSION_TYPE_AR_SESSION, "headset"),
+  (PermissionType::CEF_PERMISSION_TYPE_VR_SESSION, "headset"),
+  (PermissionType::CEF_PERMISSION_TYPE_HAND_TRACKING, "headset"),
+];
+
+fn permission_name(permission: u32) -> Option<&'static str> {
+  let named = NAMED.iter().find(|(one, _)| *one as u32 == permission);
+  named
+    .map(|(_, name)| *name)
+    .or_else(|| crate::permission_ask::ask_of(permission_kind(permission)))
+}
+
+fn media_permission_name(permission: u32) -> Option<&'static str> {
+  crate::permission_ask::ask_of(media_permission_kind(permission))
+}
+
+fn asks_of(requested: u32, name: fn(u32) -> Option<&'static str>) -> Option<Vec<&'static str>> {
   let mut asks: Vec<&'static str> = Vec::new();
   for permission in requested_permissions(requested) {
-    let one = crate::permission_ask::ask_of(kind(permission))?;
+    let one = name(permission)?;
     if !asks.contains(&one) {
       asks.push(one);
     }
@@ -537,14 +579,19 @@ mod tests {
   fn a_request_the_app_has_no_answer_for_is_asked_in_the_app_s_names() {
     let notify = PermissionType::CEF_PERMISSION_TYPE_NOTIFICATIONS as u32;
     let place = PermissionType::CEF_PERMISSION_TYPE_GEOLOCATION as u32;
-    assert_eq!(asks_of(notify, permission_kind), Some(vec!["notifications"]));
-    let mut both = asks_of(notify | place, permission_kind).unwrap();
+    assert_eq!(asks_of(notify, permission_name), Some(vec!["notifications"]));
+    let mut both = asks_of(notify | place, permission_name).unwrap();
     both.sort_unstable();
     assert_eq!(both, ["location", "notifications"]);
     assert_eq!(
-      asks_of(AUDIO_CAPTURE | VIDEO_CAPTURE, media_permission_kind),
+      asks_of(AUDIO_CAPTURE | VIDEO_CAPTURE, media_permission_name),
       Some(vec!["microphone", "camera"])
     );
-    assert_eq!(asks_of(0, permission_kind), None);
+    assert_eq!(asks_of(0, permission_name), None);
+    let network = PermissionType::CEF_PERMISSION_TYPE_LOCAL_NETWORK as u32
+      | PermissionType::CEF_PERMISSION_TYPE_LOOPBACK_NETWORK as u32;
+    assert_eq!(asks_of(network, permission_name), Some(vec!["network"]));
+    let install = PermissionType::CEF_PERMISSION_TYPE_WEB_APP_INSTALLATION as u32;
+    assert_eq!(asks_of(network | install, permission_name), None);
   }
 }
