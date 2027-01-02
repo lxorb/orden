@@ -68,12 +68,12 @@
           <PushStack shown={search ? true : null} onback={back} name="settings-search">
             {#snippet under()}
               <YouPage>
-                <div class="card found">
+                <div class="orden-card found">
                   <NextRow label="Search settings" onclick={() => settings.seek()} />
                 </div>
                 {#each groups as group (group.name)}
                   <h2 class="orden-section">{group.name}</h2>
-                  <div class="card">
+                  <div class="orden-card">
                     {#each group.items as item (item.id)}
                       <NextRow label={PHONE_LABELS[item.id] ?? item.label} onclick={() => settings.page(item.id)} />
                     {/each}

@@ -168,7 +168,7 @@ def the_stats_add_up(browser: Any) -> None:
     page.evaluate(
         f"() => {{ const day = new Date().setHours(3, 0, 0, 0); {TIME}.addSpan({{ start: day, end: day + 3600000, source: 'site', place: 'example.com', label: 'Example' }}) }}"
     )
-    page.locator("[data-track-places] button").tap()
+    page.locator("[data-track-places]").tap()
     page.locator("[data-track-place='example.com']").tap()
     page.locator("[data-sheet-menu] button", has_text="Reading").tap()
     page.locator("[data-track-place='example.com']").tap()
@@ -193,7 +193,7 @@ def settings_goals_and_a_copy_of_the_time(browser: Any) -> None:
     page.locator("[aria-label=Mode] button", has_text="Dark").tap()
     waited(page, "document.documentElement.dataset.theme === 'dark'", "the dark scheme")
     fits(DRIVE, page, "Settings")
-    page.locator("[data-track-activities] button").tap()
+    page.locator("[data-track-activities]").tap()
     page.locator("[data-activity-open]").first.tap()
     fits(DRIVE, page, "an activity")
     page.locator("[data-activity-goal=day]").tap()

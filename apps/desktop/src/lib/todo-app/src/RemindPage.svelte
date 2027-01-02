@@ -11,7 +11,7 @@
 </script>
 
 <PhonePage data-todo-reminders-page title="Reminders" name="reminders">
-  <div class="card" role="radiogroup" aria-label="Reminders">
+  <div class="orden-card" role="radiogroup" aria-label="Reminders">
     {#each REMIND_BEFORE as one (one)}
       <PickRow
         label={remindWords(one)}
@@ -26,7 +26,7 @@
     with your account.
   </p>
   {#if reminders.on && late}
-    <div class="card">
+    <div class="orden-card">
       <button type="button" class="orden-row" data-todo-exact onclick={() => method('askExactAlarms')?.()}
         >Let reminders ring on time</button
       >

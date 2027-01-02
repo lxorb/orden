@@ -74,9 +74,9 @@
       <span class="long">{length(end - span.start)}</span>
     </div>
     {#if bare}
-      <div class="list">
+      <div class="orden-card list">
         {#each acts as act (act.label)}
-          <button type="button" class="orden-row act" class:is-danger={act.danger} onclick={act.run}>
+          <button type="button" class="orden-row" class:is-danger={act.danger} onclick={act.run}>
             <svg class="mark orden-stroked" viewBox="0 0 24 24" aria-hidden="true">
               {#each act.icon as [tag, attrs], index (index)}
                 <svelte:element this={tag} {...attrs} />
@@ -133,20 +133,7 @@
     padding-inline-end: 0;
   }
   .list {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--card-radius);
     background: var(--bg);
-    overflow: hidden;
-  }
-  .list > :not(:first-child) {
-    box-shadow: inset 0 1px var(--line);
-  }
-  .act {
-    --radius-row: 0px;
-  }
-  .act.is-danger {
-    color: var(--danger-word);
   }
   .mark {
     flex: none;

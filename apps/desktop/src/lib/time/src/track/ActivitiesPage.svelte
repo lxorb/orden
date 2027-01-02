@@ -44,7 +44,7 @@
     </button>
   {/snippet}
   {#if time.live.length}
-    <div class="card" data-time-sheet use:reorder.list>
+    <div class="orden-card" data-time-sheet use:reorder.list>
       {#each time.live as activity (activity.id)}
         {@render row(activity)}
       {/each}
@@ -61,7 +61,7 @@
   {/if}
   {#if time.archived.length}
     <h2 class="orden-section">Archived</h2>
-    <div class="card" data-activity-archived>
+    <div class="orden-card" data-activity-archived>
       {#each time.archived as activity (activity.id)}
         {@render row(activity)}
       {/each}

@@ -43,9 +43,9 @@ test('no room says where the ring of the keyboard lies on a control', () => {
 })
 
 test('a row takes its corners from the box it lies in, so its highlight is round only where the box is', () => {
-  const row = /\.orden-(?:setting|action|edit-row|flush > \*)(?![\w-])(?:[^\s>+~]|, )*$/
+  const row = /\.orden-(?:setting|action|edit-row|flush > \*|card \.orden-row)(?![\w-])(?:[^\s>+~]|, )*$/
   expect(breaking(({ selector, body }) => row.test(selector) && /border(-\w+)*-radius:/.test(body))).toEqual([
-    'packages/themes/src/base.css: :is(.orden-box :is(.orden-setting, .orden-action, .orden-edit-row), .orden-flush > *)',
+    'packages/themes/src/base.css: :is(.orden-box :is(.orden-setting, .orden-action, .orden-edit-row), .orden-flush > *, .orden-card .orden-row)',
     'packages/themes/src/base.css: :where(.orden-action, button.orden-setting, .orden-setting.pressable)',
     'packages/themes/src/base.css: .orden-edit-row',
   ])
