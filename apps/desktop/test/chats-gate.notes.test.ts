@@ -4,8 +4,8 @@ import { memoryStorage } from './storage'
 vi.stubGlobal('localStorage', memoryStorage(new Map<string, string>()))
 const { providePort, registered } = await import('@orden/contracts')
 const { chatsOn, chatsShownHere } = await import('../src/lib/gates/src/api')
-const { SHORTCUTS } = await import('../src/lib/shortcuts/src/registry')
-const { account } = await import('../src/lib/accounts/src/account.svelte')
+const { SHORTCUTS } = await import('../src/lib/shortcuts/src/api')
+const { account } = await import('../src/lib/accounts/src/api')
 await registered()
 providePort('workspace.view', {
   spaces: [{ id: 'team', name: 'Team', root: '/spaces/Team' }],
