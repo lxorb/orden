@@ -1,10 +1,9 @@
 import { unawaited } from '@orden/contracts'
 import { invoke } from '../../platform/src/api'
 import { onceDrawn } from './covers'
-import { type Page, type pages as Pages, sceneOf } from './pages.svelte'
 import type { Rect } from './placing'
+import { sceneOf, type Stage, type Staged } from './stage.svelte'
 
-type Held = typeof Pages
 const GROUND_WAITS = 1000
 const SLACK = 2
 const SAMPLE = 16
@@ -61,7 +60,7 @@ interface Taken {
   scene: string
   at: number
 }
-export async function pictured(pages: Held, tabId: string, page: Page, taken: Taken): Promise<void> {
+export async function pictured(pages: Stage, tabId: string, page: Staged, taken: Taken): Promise<void> {
   const { picture, scene, at } = taken
   const image = await decoded(picture)
   if ((!image && page.shot) || at < page.shotAt || scene !== sceneOf(page)) return
@@ -78,7 +77,7 @@ export async function pictured(pages: Held, tabId: string, page: Page, taken: Ta
   if (lies && grounded) lay()
   else unawaited(pages.settle(tabId, page))
 }
-export async function stoodIn(pages: Held, tabId: string, page: Page, held: boolean): Promise<void> {
+export async function stoodIn(pages: Stage, tabId: string, page: Staged, held: boolean): Promise<void> {
   try {
     await pages.settle(tabId, page)
     if (!held || !page.shot) await pages.shoot(tabId, held)
@@ -98,8 +97,8 @@ async function calm(): Promise<void> {
     await Promise.allSettled(now.map((one) => one.finished))
   }
 }
-const newest = new WeakMap<Page, Taken>()
-export async function drew(pages: Held, tabId: string, picture: string): Promise<void> {
+const newest = new WeakMap<Staged, Taken>()
+export async function drew(pages: Stage, tabId: string, picture: string): Promise<void> {
   const page = pages.peek(tabId)
   if (!page || page.watched === 'none') return
   const waited = newest.has(page)
@@ -111,7 +110,7 @@ export async function drew(pages: Held, tabId: string, picture: string): Promise
   const watched = pages.peek(tabId)?.watched ?? 'none'
   if (last && watched !== 'none') await pictured(pages, tabId, page, last)
 }
-export function glance(pages: Held, tabId: string): void {
+export function glance(pages: Stage, tabId: string): void {
   const page = pages.peek(tabId)
   if (!page?.live || !page.shown || page.watched !== 'none') return
   if (page.shot && !page.stirred) return

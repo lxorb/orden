@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { Latest } from './latest'
+import { Latest } from './stage.svelte'
 
 test('one is in the air at a time, and whoever asks meanwhile is answered by one that saw what they asked for', async () => {
   let wanted = 0

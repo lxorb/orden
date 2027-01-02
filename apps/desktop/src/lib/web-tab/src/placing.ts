@@ -1,5 +1,3 @@
-import type { Load } from '../../crate/src/api'
-
 export const OUT_OF_THE_WAY = 20_000
 const BLANK_WAITS = 3000
 const COVERED_RESTS = 30_000
@@ -169,52 +167,14 @@ export function watchOf({ room, stand, light, veil }: Place, still: boolean): Wa
   if (stand !== 'in' || still) return 'none'
   return veil !== 'no' ? 'half' : room?.shaded ? 'sharp' : 'none'
 }
-export type Lost = Extract<Load, { at: 'failed' | 'crashed' }>
-interface Up {
-  load: Load
-  going: string | null
-}
-export type Life =
-  | { at: 'none' }
-  | ({ at: 'opening'; url: string | null } & Up)
-  | ({ at: 'live'; store: string | null; frozen: boolean } & Up)
-  | { at: 'over'; load: Lost }
-export type LifeEvent =
-  | { to: 'open'; url: string | null }
-  | { to: 'opened'; store: string | null }
-  | { to: 'failed' | 'close' | 'again' }
-  | { to: 'over'; load: Lost }
-  | { to: 'go'; url: string }
-  | { to: 'load'; load: Load }
-  | { to: 'frozen'; on: boolean }
-export const NONE: Life = { at: 'none' }
-export function next(life: Life, event: LifeEvent): Life {
-  const up = life.at === 'opening' || life.at === 'live' ? life : null
-  switch (event.to) {
-    case 'open':
-      return up ?? { at: 'opening', url: event.url, load: { at: 'waiting' }, going: null }
-    case 'opened': {
-      if (life.at !== 'opening') return life
-      const { load, going } = life
-      return { at: 'live', store: event.store, frozen: false, load, going }
-    }
-    case 'failed':
-      if (life.at !== 'opening' && life.at !== 'none') return life
-      if (life.at === 'opening' && life.going !== null) return NONE
-      return { at: 'over', load: { at: 'failed', url: '', why: 'other' } }
-    case 'over':
-      if (life.at === 'opening' && life.going !== null) return NONE
-      return up ? { at: 'over', load: event.load } : life
-    case 'close':
-      return up ? NONE : life
-    case 'again':
-      return life.at === 'over' ? NONE : life
-    case 'go':
-      if (life.at === 'opening') return { ...life, going: event.url === life.url ? null : event.url }
-      return up ? { ...up, going: null } : NONE
-    case 'load':
-      return up ? { ...up, load: event.load } : life
-    case 'frozen':
-      return life.at === 'live' ? { ...life, frozen: event.on } : life
+export function cardCorner(within?: Element | null): Foot {
+  if (typeof document === 'undefined') return [0, 0]
+  const card = within?.closest('[data-pane]')
+  if (card) {
+    const { borderBottomLeftRadius, borderBottomRightRadius } = getComputedStyle(card)
+    return [parseFloat(borderBottomLeftRadius) || 0, parseFloat(borderBottomRightRadius) || 0]
   }
+  const panes = document.querySelector('main') ?? document.documentElement
+  const round = parseFloat(getComputedStyle(panes).getPropertyValue('--card-radius')) || 0
+  return [round, round]
 }
