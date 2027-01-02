@@ -59,7 +59,7 @@ function listOf<T>(value: unknown, of: (one: unknown) => T | null): T[] {
 }
 export const heldRows = async (): Promise<HeldRow[]> => listOf(await invoke('terminal_sessions').catch(quietly), heldOf)
 const holds = (key: string) => (tab: Tab) => tab.kind === 'terminal' && readSpec(tab.doc)?.key === key
-function tabOf(key: string): Tab | undefined {
+export function tabOf(key: string): Tab | undefined {
   return workspace.tabs.find(holds(key))
 }
 async function bringHere(tab: Tab): Promise<void> {
