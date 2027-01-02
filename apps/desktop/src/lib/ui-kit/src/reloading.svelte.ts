@@ -175,6 +175,7 @@ class Reloading {
       return one
     } catch (error) {
       if (this.knows(error)) this.strayed(load)
+      if (error instanceof CodeLate) void error.comes.then((came) => came && this.strays.delete(load))
       throw error
     }
   }
@@ -344,16 +345,22 @@ providePort('shell.part', async (load, asked) => {
   const told = asked || reloading.byHand
   const tries = twice(load)
   const fetch = () => (asked ? reloading.wanted(tries, key) : codeInTime(tries()))
-  for (let lost: unknown; ;)
+  let lost: unknown
+  const ended = () => {
+    if (!lost) return
+    reloading.knows(lost)
+    reloading.arrived(key)
+  }
+  for (;;)
     try {
       const loaded = await (asked && !load.here ? withdrawable(fetch()) : fetch())
-      if (lost) {
-        reloading.knows(lost)
-        reloading.arrived(key)
-      }
+      ended()
       return loaded
     } catch (error) {
-      if (!unloaded(error)) throw error
+      if (!unloaded(error)) {
+        ended()
+        throw error
+      }
       reloading.knows(lost)
       lost = error
       if (asked) reloading.knows(error)

@@ -1,7 +1,7 @@
 import { servePage, type Env } from '../../sync-server/src/api'
 const POLICY = [
   "default-src 'none'",
-  "script-src 'self' 'sha256-qgiJYol6ZAzNIF72haScAWuDc4Cq/dPTTnWAZ/hV+U0='",
+  "script-src 'self' 'sha256-I6MmTtH2GpCtsxsE+5/YEEFOVkfwnt2O1dXNOk8r4GM='",
   "style-src 'self'",
   "connect-src 'self'",
   "img-src 'self'",
