@@ -3,7 +3,6 @@
   "apps/desktop/src/lib/accounts-ui/src/MemberRows.effect.test.ts": 1,
   "apps/desktop/src/lib/accounts-ui/src/MembersPart.effect.test.ts": 1,
   "apps/desktop/src/lib/accounts-ui/src/account-rows.effect.test.ts": 2,
-  "apps/desktop/src/lib/accounts-ui/src/clears.test.ts": 1,
   "apps/desktop/src/lib/accounts-ui/src/switching.effect.test.ts": 2,
   "apps/desktop/src/lib/accounts-ui/src/zone.test.ts": 1,
   "apps/desktop/src/lib/accounts/src/account-owed.test.ts": 3,

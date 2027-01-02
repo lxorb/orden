@@ -2,7 +2,7 @@ import type { Bookmark } from '@orden/contracts'
 import { answered, BASE, type By, goneAlready, request, signingIn, surely, through, unlessMissing } from './client'
 import { type Absent, BYTES_WITHIN, fetchInTime, parsed, toBase64 } from '../../platform/src/api'
 import type { Availability } from './availability'
-import type { Avatar, Status } from './face'
+import type { Avatar } from './face'
 import { readSettings, saveSettings } from './settings'
 
 export interface Account {
@@ -11,7 +11,6 @@ export interface Account {
   name: string | null
   avatar?: Avatar | null
   bio?: string | null
-  status?: Status | null
   zone?: string | null
   availability?: Availability
   nicks?: Record<string, string>

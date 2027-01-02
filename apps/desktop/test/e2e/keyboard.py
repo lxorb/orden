@@ -171,26 +171,17 @@ ASK = {"a field": "() => document.getElementById('behind').focus()", "a page in 
 def what_lies_over_a_dialog(page: Page) -> None:
     furnished(DRIVE, page, True)
     page.evaluate(BEHIND)
-    def keeps(where: str, what: str, asking: tuple[str, ...] = tuple(ASK)) -> None:
+    def keeps(where: str, what: str) -> None:
         DRIVE.waited(page, f"{AT}?.matches({json.dumps(where)})", f"{what} to have the keyboard")
-        for name in asking:
+        for name in ASK:
             page.evaluate(ASK[name])
             DRIVE.waited(page, f"{AT}?.matches({json.dumps(where)})", f"{what} to keep the keyboard from {name} behind the dialog", 5)
             page.keyboard.type("z")
         words = page.evaluate("() => document.getElementById('behind').value + document.getElementById('frame').contentDocument.querySelector('input').value")
         DRIVE.check(words == "", f"{words!r} typed in {what} went behind the dialog")
     page.evaluate("() => window.ordenApp.settings.show('account')")
-    page.locator("button[aria-label*='tatus'], button:has-text('Status')").first.click()
-    page.locator("[role=dialog] button[aria-label=Emoji]").click()
-    page.locator(".float input").wait_for()
-    page.keyboard.type("smile")
-    said = page.locator(".float input").input_value()
-    DRIVE.check(said == "smile", f"the search of the emoji over a dialog heard {said!r}")
-    keeps(".float input", "the emoji", ("a field",))
-    page.keyboard.press("Escape")
-    page.locator(".float").wait_for(state="detached")
-    DRIVE.waited(page, f"!!{AT}?.closest('[aria-modal=true]')", "the dialog to have the keyboard after the emoji")
-    keeps("[aria-modal=true] input", "the dialog")
+    page.locator("button[aria-label='Edit bio']").click()
+    keeps("[aria-modal=true] textarea", "the dialog")
     page.keyboard.press("Escape")
     page.locator("[aria-modal=true]").wait_for(state="detached")
     page.evaluate(ASK["a field"])

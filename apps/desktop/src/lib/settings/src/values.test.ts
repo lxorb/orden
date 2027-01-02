@@ -33,7 +33,6 @@ describe('a setting', () => {
     expect(PANES.map((one) => one.path)).toEqual(
       expect.arrayContaining([
         'settings/src/SettingsPanel.svelte',
-        'accounts-ui/src/ProfileRows.svelte',
         'accounts-ui/src/Security.svelte',
         'ai-sidebar/src/AiPane.svelte',
       ]),

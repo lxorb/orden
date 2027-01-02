@@ -1,5 +1,5 @@
 import type { IconNode } from 'lucide'
-import type { Presence, Status } from './face'
+import type { Presence } from './face'
 
 export const AVAILABILITIES = ['online', 'away', 'dnd', 'offline'] as const
 export type Availability = (typeof AVAILABILITIES)[number]
@@ -30,13 +30,10 @@ export const AVAILABILITY_DETAILS: Partial<Record<Availability, string>> = {
   dnd: 'You won’t get notifications',
   offline: 'You’ll appear offline',
 }
-export function stands(status: { until: number | null } | null | undefined, now: number): boolean {
-  return !!status && (status.until === null || status.until > now)
-}
-export function shownAvailability(presence: Presence | null, status: Status | null | undefined): Availability | null {
-  if (!presence || presence === 'offline') return null
-  if (status?.quiet) return 'dnd'
-  return presence === 'away' ? 'away' : 'online'
+export function shownAvailability(who: { presence: Presence; quiet: boolean } | undefined): Availability | null {
+  if (!who || who.presence === 'offline') return null
+  if (who.quiet) return 'dnd'
+  return who.presence === 'away' ? 'away' : 'online'
 }
 export function readAvailability(value: unknown): Availability {
   return AVAILABILITIES.find((one) => one === value) ?? 'online'

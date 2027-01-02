@@ -8,10 +8,10 @@ const said = [
     name: 'Ada',
     avatar: { s: hash, l: hash },
     pronouns: 7,
-    status: { emoji: 'x', text: 'away', until: 'soon' },
+    quiet: 'yes',
     presence: 'busy',
   },
-  { id: 'u2', name: 'B', avatar: { s: 'short', l: hash } },
+  { id: 'u2', name: 'B', avatar: { s: 'short', l: hash }, quiet: true },
   { id: 'u3' },
 ]
 const signedIn: { me: string | null } = vi.hoisted(() => ({ me: 'token' }))
@@ -34,11 +34,11 @@ test('a person is read from the server with only the fields that are shaped righ
     name: 'Ada',
     avatar: { s: hash, l: hash },
     bio: null,
-    status: { emoji: 'x', text: 'away', until: null, quiet: false },
+    quiet: false,
     zone: null,
     presence: 'offline',
   })
-  expect(people.known.u2?.avatar).toBeNull()
+  expect(people.known.u2).toMatchObject({ avatar: null, quiet: true })
   expect(people.known).not.toHaveProperty('u3')
 })
 test('nobody changes a profile signed out', async () => {

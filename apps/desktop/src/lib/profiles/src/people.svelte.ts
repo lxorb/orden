@@ -1,4 +1,4 @@
-import { account, presenceOfMine, wornAvailability } from '../../accounts/src/api'
+import { account, availabilityOf, presenceOfMine, wornAvailability } from '../../accounts/src/api'
 import { every, InOrder, quietly } from '../../platform/src/api'
 import { fetchNicks, fetchPeople, type Person } from './calls'
 
@@ -19,7 +19,7 @@ class People {
       name: account.name ?? '',
       avatar: user.avatar ?? null,
       bio: user.bio ?? null,
-      status: user.status ?? null,
+      quiet: availabilityOf(user) === 'dnd',
       zone: user.zone ?? null,
       presence: presenceOfMine(wornAvailability(user, account.here)),
     }
