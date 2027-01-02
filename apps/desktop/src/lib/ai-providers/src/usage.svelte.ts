@@ -1,49 +1,37 @@
 import { invoke, longAgo, type Passed, quietly, sinceNow } from '../../platform/src/api'
-import type { ProviderKind } from './kinds'
+import { KINDS } from './kinds'
+import { type LimitWindow, windowsIn } from './limits'
+import { plans } from './local/status.svelte'
 import type { Provider } from './providers'
-import { list, record } from './read'
 import { ai } from './store.svelte'
 import { nameIn } from './vault/shelf'
 
-export interface Weekly {
-  used: number
-  resets: number | null
-}
-const WEEK_MINUTES = 7 * 24 * 60
+type Windows = readonly LimitWindow[] | null
 export const USAGE_EVERY = 5 * 60_000
-function weekly(used: unknown, resets: unknown): Weekly | null {
-  if (typeof used !== 'number' || !Number.isFinite(used)) return null
-  const at = typeof resets === 'number' ? resets * 1000 : Date.parse(String(resets))
-  return { used: Math.min(100, Math.max(0, used)), resets: Number.isFinite(at) ? at : null }
-}
-export function weeklyIn(kind: ProviderKind, said: unknown): Weekly | null {
-  if (kind === 'claude-code') {
-    const week = record(record(record(said).rate_limits).seven_day)
-    return weekly(week.utilization, week.resets_at)
-  }
-  if (kind !== 'codex') return null
-  const { primary, secondary } = record(record(said).rateLimits)
-  const windows = list([primary, secondary]).map(record)
-  const lasting = (one: Record<string, unknown>) => Number(one.windowDurationMins)
-  const week =
-    windows.find((one) => lasting(one) === WEEK_MINUTES) ?? windows.find((one) => lasting(one) > WEEK_MINUTES / 2)
-  return week ? weekly(week.usedPercent, week.resetsAt) : null
-}
+const UNREAD_FOR = 10_000
 class Usage {
-  weeks = $state.raw<Record<string, Weekly | null>>({})
+  private read = $state.raw<Record<string, Windows>>({})
   private asked = new Map<string, Passed>()
-  of(id: string): Weekly | null {
-    return this.weeks[ai.logins[id] ?? ''] ?? null
+  of(id: string): Windows | undefined {
+    return plans.of(id).state === 'in' ? this.read[ai.logins[id] ?? ''] : undefined
   }
-  async look({ id, kind }: Pick<Provider, 'id' | 'kind'>, force = false): Promise<void> {
-    if (kind !== 'claude-code' && kind !== 'codex') return
+  stale(login: string): void {
+    this.asked.delete(login)
+  }
+  async look({ id, kind }: Pick<Provider, 'id' | 'kind'>, force = false): Promise<Windows> {
+    if (!KINDS[kind].plan) return []
+    if (kind !== 'claude-code' && kind !== 'codex') return null
     const login = await ai.login(id).catch(quietly)
-    if (!login) return
-    if (!force && (this.asked.get(login) ?? longAgo)() < USAGE_EVERY) return
+    if (!login) return null
+    const was = this.read[login]
+    const lasts = was === null ? UNREAD_FOR : USAGE_EVERY
+    if (!force && (this.asked.get(login) ?? longAgo)() < lasts) return was ?? null
     this.asked.set(login, sinceNow())
     const said = await invoke('ai_cli_usage', { tool: kind, home: nameIn(login) }).catch(quietly)
-    if (said === undefined) return
-    this.weeks = { ...this.weeks, [login]: weeklyIn(kind, said) }
+    const keyed = async () => (await plans.check({ id, kind })).plan === 'API key'
+    const windows = windowsIn(kind, said) ?? ((await keyed()) ? [] : null)
+    this.read = { ...this.read, [login]: windows }
+    return windows
   }
 }
 export const usage = /* @__PURE__ */ new Usage()

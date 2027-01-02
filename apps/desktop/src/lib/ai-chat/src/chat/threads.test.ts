@@ -635,7 +635,8 @@ describe('a helper’s thread (#1062)', () => {
   test('a branch of it is the reader’s own chat', () => {
     expect(branchThread({ ...had(), parent: 'p-1' }, 'y2')).not.toHaveProperty('parent')
   })
-  test('the step that started it keeps its id through a file', () => {
+  test('the step that started it keeps its id, and a notice its limits, through a file', () => {
+    const LIMIT = { minutes: 300, used: 12, resets: null }
     const thread = had()
     thread.turns.push({
       id: 'm2',
@@ -650,13 +651,19 @@ describe('a helper’s thread (#1062)', () => {
           state: 'ok',
           result: { text: 'done', images: [], error: false, agent: 'h-1' },
         },
-        { kind: 'notice', code: 'command', text: '↳ check', threads: ['h-2', 4] as string[] },
+        {
+          kind: 'notice',
+          code: 'command',
+          text: '↳ check',
+          threads: ['h-2', 4] as string[],
+          limits: [LIMIT, {}] as (typeof LIMIT)[],
+        },
       ],
     })
     const back = threadIn(JSON.parse(JSON.stringify(thread)))
     expect(back?.turns.at(-1)?.parts).toEqual([
       expect.objectContaining({ result: expect.objectContaining({ agent: 'h-1' }) }),
-      { kind: 'notice', code: 'command', text: '↳ check', threads: ['h-2'] },
+      { kind: 'notice', code: 'command', text: '↳ check', threads: ['h-2'], limits: [LIMIT] },
     ])
   })
 })

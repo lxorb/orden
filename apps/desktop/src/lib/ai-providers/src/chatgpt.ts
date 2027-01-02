@@ -47,10 +47,7 @@ export async function planToken({ [LOGIN]: login }: SignedIn): Promise<string> {
 }
 export function planRefusal({ [LOGIN]: login }: SignedIn, status: number, body: unknown): string | null {
   const code = text(record(record(body).error).code)
-  if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) {
-    plans.heard(login, REACHED)
-    return limitSentence(kind, REACHED)
-  }
+  if (code === 'subscription_sharing_usage_limit_exceeded' || status === 429) return limitSentence(kind, REACHED)
   if (code === 'subscription_sharing_invalid_user' || status === 401) {
     plans.signedOut(login)
     return SIGN_IN

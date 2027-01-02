@@ -22,7 +22,7 @@ vi.mock('../../../ai-providers/src/api', () => ({
 }))
 const signIn = vi.fn(() => Promise.resolve('p'))
 const signOut = vi.fn(() => Promise.resolve())
-const { ai } = await import('../../../ai-providers/src/api')
+const { ai, usage } = await import('../../../ai-providers/src/api')
 const { passageAttachments } = await import('../store/citations')
 const { commands, ownCommands } = await import('./index')
 const { effortNamed } = await import('../chat/effort')
@@ -314,6 +314,26 @@ describe('the menu', () => {
     signIn.mockRejectedValueOnce('stopped')
     await run(rows, 'login', '', signed)
     expect(calls).toEqual(['line(open,"Could not sign out.")', 'line(open,"Could not sign in.")'])
+  })
+  test('answers /usage with the limits asked just then, whose they are, and that they could not be read', async () => {
+    const { panel, calls } = fakePanel(thread)
+    for (const name of ['Home', 'Work']) ai.update(ai.add('codex').id, { name })
+    const [, work] = ai.accounts
+    const limits = [{ minutes: 300, used: 12, resets: 5 }]
+    const look = vi.spyOn(usage, 'look').mockResolvedValueOnce(limits).mockResolvedValueOnce(null)
+    const asking = { ...panel, provider: work ?? null } satisfies Panel
+    const rows = commands(asking)
+    await run(rows, 'usage', '', asking)
+    await run(rows, 'usage', '', asking)
+    expect(look.mock.calls).toEqual([
+      [work, true],
+      [work, true],
+    ])
+    expect(calls).toEqual([
+      `line(open,"Account: Codex, Work","command",${JSON.stringify({ limits })})`,
+      'line(open,"Limits: Could not be read\\nAccount: Codex, Work","command",{})',
+    ])
+    for (const { id } of ai.accounts) ai.remove(id)
   })
   test('says /goal and /jobs as lines in the thread', async () => {
     const { panel, calls } = fakePanel(thread)

@@ -1,10 +1,10 @@
 import { isRecord } from '../../../platform/src/api'
 import type { ModelInfo } from '../chat/types'
+import { limitOf, windowsIn } from '../limits'
 import { effortsOf, list, number, record, text, textIn } from '../read'
-import { eventIn, type Heard, type Limit, type SignIn, troubled } from './heard'
+import { eventIn, type Heard, type Limit, REACHED, type SignIn, troubled } from './heard'
 
 const OWN = 'orden'
-const NEAR = 80
 export function codexReader(): (line: string) => Heard {
   const said = new Map<string, number>()
   function more(id: string, text: string, whole: boolean): Heard {
@@ -74,13 +74,9 @@ function countsIn(last: Record<string, unknown>, window: number) {
     ...(window > 0 ? { window } : {}),
   }
 }
-function limitIn({ primary, secondary, rateLimitReachedType: reached }: Record<string, unknown>): Limit | null {
-  const windows = [primary, secondary].map(record).filter((one) => typeof one.usedPercent === 'number')
-  const fullest = windows.sort((a, b) => number(b.usedPercent) - number(a.usedPercent))[0]
-  if (!fullest && !reached) return null
-  const used = number(fullest?.usedPercent)
-  const state = reached || used >= 100 ? 'reached' : used >= NEAR ? 'near' : 'fine'
-  return { state, until: number(fullest?.resetsAt) * 1000 || null, untilWords: null }
+function limitIn(rateLimits: Record<string, unknown>): Limit | null {
+  const limit = limitOf(windowsIn('codex', { rateLimits }) ?? [])
+  return rateLimits.rateLimitReachedType ? { ...REACHED, until: limit?.until ?? null } : limit
 }
 function trouble({ message, codexErrorInfo: info }: Record<string, unknown>): Heard {
   const words = text(message)

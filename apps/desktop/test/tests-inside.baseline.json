@@ -145,7 +145,7 @@
   "apps/desktop/src/lib/ai-providers/src/session-state.test.ts": 2,
   "apps/desktop/src/lib/ai-providers/src/store.test.ts": 3,
   "apps/desktop/src/lib/ai-providers/src/stream.test.ts": 1,
-  "apps/desktop/src/lib/ai-providers/src/usage.test.ts": 2,
+  "apps/desktop/src/lib/ai-providers/src/usage.test.ts": 1,
   "apps/desktop/src/lib/ai-providers/src/vault/crypto.test.ts": 1,
   "apps/desktop/src/lib/ai-providers/src/vault/merge.test.ts": 2,
   "apps/desktop/src/lib/ai-providers/src/vault/start.test.ts": 5,

@@ -1,6 +1,8 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { idle } from '../../../../test/effects/settle'
+import { localDate } from '../../platform/src/api'
+import { when } from '../../ui-controls/src/api'
 import { draw, model } from '../test/stage.svelte'
 
 let land: () => void = () => undefined
@@ -31,4 +33,22 @@ test('a formula already drawn is drawn again once its engine lands, and never as
   )
   expect(words?.querySelector('.math-block .katex-display')).not.toBeNull()
   expect(words?.classList.contains('waiting')).toBe(false)
+})
+test('a notice of the limits says how much of each is left and when it starts anew', () => {
+  const [later, soon] = [90, 3].map((days) => Date.now() + days * 86_400_000) as [number, number]
+  const limits = [
+    { minutes: 299, used: 12, resets: later },
+    { minutes: 10_080, used: 100, resets: soon },
+    { minutes: 43_200, used: 85, resets: null },
+    { minutes: null, used: 50, resets: null },
+  ]
+  const turn = model('t2', { kind: 'notice', code: 'command', text: '', limits })
+  const { target, texts } = draw(Reply, { turn, sources: [], last: true, live: false })
+  const words = ['5 hours: 88% left', '1 week: 0% left', '30 days: 15% left', '50% left']
+  const weekday = localDate(soon, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+  const anew = [`Resets ${when(later, 'medium')}`, `Resets ${weekday}`]
+  expect(texts('.limit span')).toEqual([words[0], anew[0], words[1], anew[1], ...words.slice(2)])
+  const meters = [...target.querySelectorAll('[role=progressbar]')]
+  expect(meters.map((one) => one.getAttribute('aria-label'))).toEqual(words)
+  expect(meters.map((one) => one.getAttribute('aria-valuenow'))).toEqual(['88', '0', '15', '50'])
 })

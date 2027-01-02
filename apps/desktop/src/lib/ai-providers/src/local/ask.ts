@@ -5,6 +5,7 @@ import { KINDS, type LocalKind } from '../kinds'
 import { cutShort } from '../providers'
 import { unbroken } from '../read'
 import { ai } from '../store.svelte'
+import { usage } from '../usage.svelte'
 import { nameIn } from '../vault/shelf'
 import type { Heard } from './heard'
 import { PROGRAMS } from './programs'
@@ -57,7 +58,7 @@ export async function askLocal(ask: LocalAsk): Promise<string> {
   const line = ({ text = '', ...rest }: Heard) => {
     const { ended } = rest
     Object.assign(heard, rest)
-    if (rest.limit) plans.heard(login, rest.limit)
+    if (rest.limit) usage.stale(login)
     if (rest.spent) ask.spent?.(rest.spent)
     if (text) {
       if (!answer) ask.named?.(heard.model ?? (ask.model || KINDS[kind].name))

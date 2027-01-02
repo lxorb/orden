@@ -75,7 +75,7 @@ import { type Around, draftOf } from './gather'
 import { Listing } from './listing.svelte'
 import type { Mention } from './mentions'
 import { effortFor, lastMode, lastOpen, modelFor, rememberMode, rememberOpen } from './prefs'
-import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
+import type { Among, Attached, Ended, Once, Panel, Way } from '../commands/types'
 import { Edits } from './edits.svelte'
 import { cutShort, endedAfter, endedBy, fell, hasAnswer, isSaid } from './ended'
 import { type Head, headOf } from './head'
@@ -381,8 +381,7 @@ class Chat implements Panel {
       void this.changedHead(thread)
     }
   }
-  line(thread: Thread, text: string, code: NoticeCode = 'command', threads: readonly string[] = []): void {
-    const among = threads.length ? { threads: [...threads] } : {}
+  line(thread: Thread, text: string, code: NoticeCode = 'command', among: Among = {}): void {
     thread.turns.push(toldTurn({ kind: 'notice', code, text, ...among }))
     thread.answered = thread.updated = Date.now()
     this.touched(thread)

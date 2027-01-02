@@ -100,12 +100,7 @@ test('/batch runs helpers of the thread, which its line opens (#1062)', async ()
   await batch(host, parent, 'tag every note in Inbox/ with done')
   expect(adopted).toHaveLength(3)
   expect(adopted.every((one) => one.parent === parent.id)).toBe(true)
-  expect(line).toHaveBeenCalledWith(
-    parent,
-    expect.any(String),
-    undefined,
-    adopted.map((one) => one.id),
-  )
+  expect(line).toHaveBeenCalledWith(parent, expect.any(String), undefined, { threads: adopted.map((one) => one.id) })
 })
 test('/batch helpers keep out what the thread keeps out', async () => {
   const adopted: Thread[] = []

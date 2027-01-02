@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { localDate, localNumber, NoWord, wordSaid, dur, slide } from '../../platform/src/api'
+  import { NoWord, wordSaid, dur, slide } from '../../platform/src/api'
   import { isDesktop } from '../../platform/src/api'
   import { unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
@@ -7,15 +7,15 @@
   import { vendorOf, AddAccount, FEATURES, ai, listModels } from '../../ai-providers/src/api'
   import { forgetCopies, forgetKey, hasKey } from '../../ai-providers/src/api'
   import { writeKey, localCli, loadPlanRows } from '../../ai-providers/src/api'
-  import { USAGE_EVERY, usage, type Weekly } from '../../ai-providers/src/api'
+  import { UNREAD, USAGE_EVERY, usage } from '../../ai-providers/src/api'
   import { chatgptPlan, ProviderMark } from '../../ai-providers/src/api'
   import { firstModel, isLocal, offeredKinds, type Provider } from '../../ai-providers/src/api'
   import type { Adding } from '../../ai-providers/src/api'
   import { message, held, Unloaded } from '../../ui-kit/src/api'
-  import { Meter } from '../../ui-kit/src/late'
   import { whileShown } from '../../panes/src/api'
   import { FieldSetting, Select, Setting } from '../../ui-controls/src/api'
   import { canDictate, type Engine, engines, local } from '../../dictation/src/api'
+  import Limits from './Limits.svelte'
   import StandingInstructions from './StandingInstructions.svelte'
 
   let keyed = $state<Record<string, boolean>>({})
@@ -28,7 +28,7 @@
       (kind) => repeatable(kind) || !ai.accounts.some((one) => one.kind === kind),
     ),
   )
-  const { plans } = localCli
+  const { labelOf, plans } = localCli
   onMount(() => {
     for (const account of ai.accounts) void ask(account)
   })
@@ -111,15 +111,6 @@
     unawaited(ask(account))
     return null
   }
-  function weekWords(week: Weekly): { used: string; resets: string } {
-    return {
-      used: `${localNumber(week.used / 100, { style: 'percent', maximumFractionDigits: 0 })} used this week`,
-      resets:
-        week.resets === null
-          ? ''
-          : `Resets ${localDate(week.resets, { weekday: 'long', hour: '2-digit', minute: '2-digit' })}`,
-    }
-  }
   function forget(provider: Account) {
     if (!hasPlan(provider)) void drop(provider)
     ai.remove(provider.id)
@@ -127,11 +118,6 @@
   const ENGINES = { auto: 'Auto', local: 'This computer', account: 'Orden account', device: 'This device' }
   const engineName = (engine: Engine) =>
     engine in ENGINES ? ENGINES[engine as keyof typeof ENGINES] : (ai.transcriber?.name ?? '')
-  function labelOf(provider: Account): string {
-    if (provider.name) return provider.name
-    const email = isLocal(provider.kind) ? plans.of(provider.id).account : null
-    return email ?? ai.seen[provider.id] ?? accountName(provider)
-  }
   const doWithAi = held(() => import('./DoWithAiCard.svelte'))
 </script>
 
@@ -141,7 +127,7 @@
   {#each ai.accounts as provider (provider.id)}
     {@const fallback = ai.defaultAccount?.id === provider.id}
     {@const siblings = ai.accountsOf(vendorOf(provider)).length}
-    {@const week = usage.of(provider.id)}
+    {@const limits = usage.of(provider.id)}
     <div class="orden-box boxed" data-account={provider.id} transition:slide={{ duration: dur(160) }}>
       <div class="orden-setting">
         <span class="name strong orden-one-line"><ProviderMark account={provider} />{named(vendorOf(provider))}</span>
@@ -201,15 +187,10 @@
           }}
         />
       {/if}
-      {#if week}
-        {@const words = weekWords(week)}
-        <div class="week" data-week>
-          <Meter label={words.used} share={week.used / 100} near={week.used >= 75} full={week.used >= 90} />
-          <div class="week-words">
-            <span>{words.used}</span>
-            {#if words.resets}<span>{words.resets}</span>{/if}
-          </div>
-        </div>
+      {#if limits}
+        <Limits windows={limits} />
+      {:else if limits === null}
+        <p class="hint">Limits: {UNREAD}</p>
       {/if}
       {#if provider.kind === 'chatgpt' && plans.of(provider.id).state === 'in'}
         <p class="hint">Using ChatGPT plan</p>
@@ -308,19 +289,5 @@
   }
   .boxed > p.hint {
     padding-block: var(--space-2);
-  }
-  .week {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding-block: var(--space-2);
-  }
-  .week-words {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: var(--space-1) var(--space-3);
-    font-size: var(--text-sm);
-    color: var(--muted);
   }
 </style>
