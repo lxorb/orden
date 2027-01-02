@@ -8,14 +8,12 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-key_of() { # <commit> <system>
-  local family=${2%%arm64}
-  family=${family%%64}
-  family=${family%%x}
-  {
-    git ls-tree -r "$1" build surface decoders | grep -v 'build/scripts/\(platforms\|lib\)/'
-    git ls-tree "$1" "build/scripts/platforms/$2.sh" "build/scripts/lib/$family.sh"
-  } | sha256sum | cut -c1-12
+key_of() { # <commit> <system> <its file in build/scripts/lib>
+  local common own
+  common=$(git ls-tree -r "$1" build surface decoders | grep -v 'build/scripts/\(platforms\|lib\)/')
+  own=$(git ls-tree "$1" "build/scripts/platforms/$2.sh" "build/scripts/lib/$3.sh")
+  [[ $(wc -l <<< "$own") == 2 ]] || { echo "$1 does not have both scripts of $2" >&2; return 1; }
+  sha256sum <<< "$common"$'\n'"$own" | cut -c1-12
 }
 
 version=$(cut -d+ -f1 build/CEF_VERSION)
@@ -25,19 +23,22 @@ there=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq 
 others=() macs=()
 for system; do
   case $system in
-    linux64 | linuxarm64) runner=ubuntu-24.04 ;;
-    windows64 | windowsarm64) runner=windows-2025 ;;
-    macosarm64 | macosx64) runner=xcode-27 ;;
+    linux64 | linuxarm64) family=linux runner=ubuntu-24.04 ;;
+    windows64 | windowsarm64) family=windows runner=windows-2025 ;;
+    macosarm64 | macosx64) family=macos runner=xcode-27 ;;
     *) echo "no system $system" >&2; exit 1 ;;
   esac
-  key=$(key_of HEAD "$system")
+  key=$(key_of HEAD "$system" "$family")
   if grep -qxF -- "$version-$key-$system" <<< "$there"; then
     echo "$system: $key is there" >&2
     continue
   fi
-  if [[ -n ${BEFORE:-} && $(key_of "$BEFORE" "$system") == "$key" ]]; then
-    echo "$system: $key is not of this push" >&2
-    continue
+  if [[ -n ${BEFORE:-} ]]; then
+    before=$(key_of "$BEFORE" "$system" "$family")
+    if [[ $before == "$key" ]]; then
+      echo "$system: $key is not of this push" >&2
+      continue
+    fi
   fi
   one="{\"platform\":\"$system\",\"runner\":\"$runner\",\"key\":\"$key\"}"
   if [[ $system == macos* ]]; then macs+=("$one"); else others+=("$one"); fi

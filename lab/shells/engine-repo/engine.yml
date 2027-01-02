@@ -29,6 +29,11 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false, fetch-depth: 0 }
+      # Without one of the checks nothing is published, so nothing is built either.
+      - run: |
+          for file in check/play.py check/cures.py check/cures.sh; do
+            [[ -f $file ]] || { echo "::error::$file is missing, and no engine is published without it."; exit 1; }
+          done
       - id: plan
         env:
           GH_TOKEN: ${{ github.token }}

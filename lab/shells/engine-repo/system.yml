@@ -55,6 +55,8 @@ jobs:
         run: |
           version=$(cut -d+ -f1 build/CEF_VERSION)
           eval "$WRAP" python check/play.py ${{ inputs.platform }} "$version" "engine/*_minimal.tar.bz2" out/exact
+      - name: A page in another one, and what ends with it
+        run: eval "$WRAP" bash check/cures.sh ${{ inputs.platform }} engine out/cures
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "checked-${{ inputs.platform }}", path: out, retention-days: 30 }
