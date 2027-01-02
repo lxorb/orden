@@ -246,6 +246,29 @@ describe("a note's activity (#2624, #2625)", () => {
     const stranger = await signIn(env, 'stranger@example.com')
     expect((await call(env, `/v1/notes/${note}/activity`, { token: stranger })).status).toBe(404)
   })
+  test('tells the writer alone which AI wrote for them (lxorb/orden-issues#3492)', async () => {
+    const friend = await joined(env, owner, space, 'friend@example.com', 'write')
+    const say = (agent: unknown, token = owner) =>
+      call(env, `/v1/notes/${note}/activity`, { token, body: { kind: 'ai', agent, by: 'someone' } })
+    await call(env, `/v1/notes/${note}`, {
+      method: 'PUT',
+      token: owner,
+      body: { path: 'Trip to Lisbon.md', content: '# By the AI\n' },
+    })
+    expect((await say({ name: 'Claude' })).status).toBe(400)
+    for (let time = 0; time < 3; time++) await say(`Claude\n${'x'.repeat(90)}`)
+    const mine = await events(note)
+    const ai = mine.events.flatMap((one) => one.ai ?? [])
+    expect(ai).toHaveLength(1)
+    expect(ai[0]).toMatch(/^Claude ?x{30,34}$/)
+    const theirs = await events(note, '', friend)
+    expect(JSON.stringify(theirs)).not.toMatch(/Claude|"ai"/)
+    expect(theirs.events).toHaveLength(mine.events.length)
+    await say('Codex', friend)
+    expect(JSON.stringify(await events(note))).not.toContain('Codex')
+    expect(JSON.stringify(await events(note, '', friend))).not.toContain('Codex')
+    expect(env.db.prepare("select count(*) as many from note_activity where kind = 'ai'").get()).toEqual({ many: 2 })
+  })
   test('pages with before and limit', async () => {
     for (const kind of ['locked', 'unlocked', 'locked']) {
       await call(env, `/v1/notes/${note}/activity`, { token: owner, body: { kind } })
