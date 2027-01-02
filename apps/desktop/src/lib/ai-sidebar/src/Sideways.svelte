@@ -63,7 +63,7 @@
       stillAsked()
     },
   }
-  function pointed({ pointerType, buttons }: PointerEvent) {
+  function pointed({ pointerType, buttons }: MouseEvent & { pointerType?: string }) {
     pressed = pointerType === 'mouse' && buttons !== 0
   }
   function keyed({ type, key }: KeyboardEvent) {
