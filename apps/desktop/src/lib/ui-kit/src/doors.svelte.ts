@@ -5,6 +5,7 @@ import { CodeLate } from '../../platform/src/api'
 import { holdKeys, typeAhead } from './caret'
 import { overlays } from './overlays'
 import { reloading } from './reloading.svelte'
+import { handKeys } from './tab-through'
 
 const anotherTry = (error: unknown) => !(error instanceof CodeLate)
 function watched<T>(load: () => Promise<T>, missed: () => void): { fetch: () => Promise<T>; key: object } {
@@ -65,7 +66,7 @@ function untilShown(withdraw: () => void, typed: boolean): () => void {
     void tick().then(() => {
       if (overlays.depth <= depth) return
       overlays.escape()
-      if (at instanceof HTMLElement) at.focus({ preventScroll: true })
+      if (at instanceof HTMLElement) handKeys(at)
     })
   }
 }

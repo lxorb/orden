@@ -4,7 +4,7 @@ import { mountInTab } from '../../platform/src/api'
 import { holdsKeys } from './fullscreen.svelte'
 import { each, hear } from './hear'
 import { type Box, keptIn, popupRoom, type Size } from './popup-room'
-import { tabThrough } from './tab-through'
+import { handKeys, tabThrough } from './tab-through'
 
 const origins = new WeakMap<object, Element>()
 function originOf(node: Node): Element | null {
@@ -48,7 +48,7 @@ function keeps(): void {
   }
   if (!nowhere) over.at(-1)?.[1]?.owe()
   const asked = over.findIndex(([, asks]) => asks)
-  if (over.slice(0, asked + 1).some(([one]) => layerHolds(one, last))) last?.focus({ preventScroll: true })
+  if (over.slice(0, asked + 1).some(([one]) => layerHolds(one, last)) && last) handKeys(last)
   if (document.activeElement !== last) over[asked]?.[1]?.take()
 }
 const keepsOnceDrawn = () => void tick().then(keeps)

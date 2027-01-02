@@ -1,4 +1,4 @@
-import type { EditorView } from '@codemirror/view'
+import { type EditorView, ViewPlugin } from '@codemirror/view'
 import type { Side } from './navigation'
 
 export function selectionIn(element: HTMLElement): { from: number; to: number } | null {
@@ -31,6 +31,24 @@ export function rangeIn(element: HTMLElement, from: number, to: number): Range {
   return range
 }
 export const selectIn = (element: HTMLElement, from: number, to = from) => apply(rangeIn(element, from, to))
+export const fieldCarets = ViewPlugin.define(({ dom, contentDOM }) => {
+  let left: (() => void) | null = null
+  const blur = ({ target }: Event) => {
+    left = null
+    if (!(target instanceof HTMLElement) || target === contentDOM) return
+    const stood = selectionIn(target)
+    if (stood) left = () => document.activeElement === target && selectIn(target, stood.from, stood.to)
+  }
+  const home = () => left?.()
+  dom.addEventListener('blur', blur, true)
+  dom.addEventListener('orden-keyboard-home', home, true)
+  return {
+    destroy() {
+      dom.removeEventListener('blur', blur, true)
+      dom.removeEventListener('orden-keyboard-home', home, true)
+    },
+  }
+})
 interface CaretFromPoint {
   caretRangeFromPoint?: (x: number, y: number) => Range | null
   caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null

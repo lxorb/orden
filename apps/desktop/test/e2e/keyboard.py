@@ -16,6 +16,7 @@ ON = f"({AT}?.getAttribute('aria-label') ?? {AT}?.textContent ?? '').trim()"
 IN_NOTE = f"!!{AT}?.closest('.cm-content')"
 PALETTE = "!!document.querySelector('.palette[role=dialog] input')"
 SEARCH = "button[aria-label='Search notes and commands']"
+TABLE = "\n| what | cost |\n| --- | --- |\n| sails | nine |\n\nend\n"
 AXE = harness.APP / "node_modules" / "axe-core" / "axe.min.js"
 RULES = """
 async () => (await window.axe.run(document, { resultTypes: ['violations'], runOnly: ['landmark-unique', 'aria-required-children',
@@ -190,6 +191,34 @@ def what_is_asked_again_or_over_a_field_before_it_is_loaded(browser: Any) -> Non
     comes()
     DRIVE.waited(page, "document.querySelector('.palette input')?.value === '>again'", "the search asked for again to have what was typed", 5)
     page.close()
+
+
+@DRIVE.part(**DESK)
+def what_is_typed_right_after_a_layer_closes(page: Page) -> None:
+    Model(DRIVE).ready(page)
+    opened(DRIVE, page, "Alder")
+    written = "window.orden.state.doc.toString()"
+    page.evaluate("(more) => window.orden.dispatch({ changes: { from: window.orden.state.doc.length, insert: more } })", TABLE)
+    places = {
+        "the note": (page.locator(".cm-line", has_text="Words about").first, "Alder{}."),
+        "a cell": (page.locator("td", has_text="nine").first, "nin{}e"),
+        "the title": (page.locator("[data-title]").first, "Alde{}r"),
+    }
+    for name, (place, holds_now) in places.items():
+        typed = ""
+        for asks, field in ((("Control+Shift+P",), ".palette input"), (("Control", "Control"), ".quick textarea"), (("Control+Alt+Space",), "[aria-modal=true] .field")):
+            place.click()
+            page.keyboard.press("End")
+            page.keyboard.press("ArrowLeft")
+            for key in asks:
+                page.keyboard.press(key)
+            page.locator(field).first.wait_for()
+            page.keyboard.press("Escape")
+            page.keyboard.type("N")
+            typed += "N"
+            said = f"{AT}.textContent" if name == "the title" else written
+            DRIVE.wait_for(page, f"{said}.includes({json.dumps(holds_now.format(typed))})", f"what is typed in {name} right after {asks[-1]} and Escape", 5)
+            page.locator(field).first.wait_for(state="detached")
 
 
 @DRIVE.part(user_agent=MAC, **DESK)

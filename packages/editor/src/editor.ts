@@ -64,6 +64,7 @@ import { parseAhead } from './parse-ahead'
 import { popupRoom } from './popup-room'
 import { documentOf, fromInput, type SharedDoc, sharing, undoSteps, docOf } from './shared'
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
+import { fieldCarets } from './table/caret'
 import { tableBindings } from './table/keymap'
 import { cellKeymap } from './writing'
 import { ordenHighlightStyle, ordenEditorTheme } from './theme'
@@ -135,6 +136,7 @@ export function editorState(options: StateOptions): EditorState {
         }),
       ),
       EditorView.domEventObservers({ 'orden-keyboard-home': (_event, view) => view.focus() }),
+      fieldCarets,
       composedAtACaret,
       refuseControlCharacters(),
       sharing(),
