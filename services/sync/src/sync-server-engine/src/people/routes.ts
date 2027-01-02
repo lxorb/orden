@@ -46,15 +46,14 @@ export async function ownProfile(env: Env, userId: string): Promise<OwnProfileRo
 }
 people.get('/people', async (context) => {
   const user = context.get('user')
-  const at = now()
   const rows = await seenAmong(context.env, user, idsIn(context.req.query('ids')))
-  return context.json({ people: rows.map((row) => presentProfile(row, row.state, at, user.id)) })
+  return context.json({ people: rows.map((row) => presentProfile(row, row.state, user.id)) })
 })
 people.get('/presence', async (context) => {
   const user = context.get('user')
   const rows = await seenAmong(context.env, user, idsIn(context.req.query('ids')))
   const presence: Record<string, string> = {}
-  for (const row of rows) presence[row.id] = presentProfile(row, row.state, 0, user.id).presence
+  for (const row of rows) presence[row.id] = presentProfile(row, row.state, user.id).presence
   return context.json({ presence })
 })
 people.put('/me/profile', async (context) => {
@@ -63,12 +62,11 @@ people.put('/me/profile', async (context) => {
   if (!fields) return context.json({ error: NOT_AN_OBJECT }, 400)
   const read = profileChanges(fields)
   if ('problem' in read) return context.json({ error: read.problem }, 400)
-  const { bio, zone, status, ...chosen } = read.changes
+  const { bio, zone, ...chosen } = read.changes
   const after = AVAILABILITIES.map((was) => [was, availabilityAfter(was, chosen)] as const)
   const changed = Object.entries({
     'bio = ?': bio,
     'zone = ?': zone,
-    'status = ?': status ? JSON.stringify(status) : status,
     "availability = coalesce(json_extract(?, '$.' || availability), availability)": after.some(
       ([was, is]) => was !== is,
     )
@@ -157,5 +155,5 @@ async function wear(env: Env, user: User, face: Avatar | null): Promise<boolean>
 }
 async function own(env: Env, user: User) {
   const row = await ownProfile(env, user.id)
-  return row ? presentOwnProfile(row, now()) : null
+  return row ? presentOwnProfile(row) : null
 }

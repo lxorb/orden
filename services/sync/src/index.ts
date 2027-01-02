@@ -216,7 +216,7 @@ app.get('/v1/me', async (context) => {
     user: {
       ...presentUser(who.user),
       syncVersion: flags?.sync_version === 2 ? 2 : 1,
-      ...(profile ? presentOwnProfile(profile, Date.now()) : {}),
+      ...(profile ? presentOwnProfile(profile) : {}),
       nicks: Object.fromEntries(nicks.results.map((row) => [row.space_id, row.nick])),
     },
   })
