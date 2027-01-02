@@ -1,5 +1,8 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
+  import { onDestroy, type Snippet } from 'svelte'
+  import { cameraWheel, Motion } from '../../camera/src/api'
+  import { stillness } from '../../platform/src/api'
+  import { within } from './colour-pick'
   import {
     type CropBox,
     type Grip,
@@ -9,7 +12,6 @@
     type PictureSize,
     type Point,
     resizedBox,
-    wheeledZoom,
     zoomedBox,
     zoomOf,
   } from './crop'
@@ -103,13 +105,23 @@
     const [at] = down
     start = at ? { box, at, grip: { x: 0, y: 0 } } : null
   }
-  function wheeled(event: WheelEvent) {
-    if (!face) return
-    event.preventDefault()
-    const rect = pane.getBoundingClientRect()
-    const at = { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height }
-    onbox(zoomedBox(box, wheeledZoom(zoomOf(box, size), event), at, size))
-  }
+  const motion = new Motion<Point>({
+    camera: () => ({ x: 0, y: 0, scale: zoomOf(box, size) }),
+    zoom: (at, by) => onbox(zoomedBox(box, zoomOf(box, size) * by, at, size)),
+    limit: (zoom) => within(zoom, 1, MOST_ZOOM),
+    still: stillness,
+  })
+  onDestroy(() => motion.stop())
+  const wheels = (node: HTMLElement) =>
+    cameraWheel(node, {
+      scrolls: 'zoom',
+      takes: () => face,
+      zoom: (event, by, ease) => {
+        const rect = pane.getBoundingClientRect()
+        const at = { x: (event.clientX - rect.left) / rect.width, y: (event.clientY - rect.top) / rect.height }
+        motion.zoom(at, by, ease)
+      },
+    })
   function stepped(event: KeyboardEvent) {
     const arrow = ARROWS[event.key]
     if (!arrow) return
@@ -135,7 +147,7 @@
   onpointermove={dragged}
   onpointerup={lifted}
   onpointercancel={lifted}
-  onwheel={wheeled}
+  {@attach wheels}
   onkeydown={stepped}
 >
   <div class="window" bind:this={pane}>

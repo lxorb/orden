@@ -1,4 +1,3 @@
-import { type Turned, wheelPixels } from '../../ui-kit/src/api'
 import { within } from './colour-pick'
 
 export interface Point {
@@ -65,9 +64,6 @@ export function zoomedBox(box: CropBox, to: number, at: Point, picture: PictureS
   const side = Math.min(picture.width, picture.height) / within(to, 1, MOST_ZOOM)
   const grown = { ...box, width: side, height: side }
   return movedBox(grown, { x: at.x * (box.width - side), y: at.y * (box.height - side) }, picture)
-}
-export function wheeledZoom(zoom: number, turn: Turned): number {
-  return zoom * Math.exp(-wheelPixels(turn).y / 400)
 }
 function gripAlong(at: number, from: number, to: number, reach: number): -1 | 0 | 1 | null {
   const inside = Math.min(reach, (to - from) / 3)
