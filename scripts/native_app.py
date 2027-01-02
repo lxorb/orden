@@ -643,7 +643,10 @@ def to_screen(app: App) -> Callable[[float, float], Point]:
 def middle(box: dict[str, float]) -> Point:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 WINDOWS_KEYS = {"Control_L": 0x11, "Shift_L": 0x10, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B, "Delete": 0x2E, "apostrophe": 0xDE, "Left": 0x25, "Right": 0x27, "F6": 0x75, "Super_L": 0x5B}
-MAC_KEYS = {"Tab": 48, "Control_L": 59, "Escape": 53, "Alt_L": 58, "Left": 123, "Right": 124, "F6": 97}
+MAC_KEYS = {"Tab": 48, "Control_L": 59, "Escape": 53, "Alt_L": 58, "Meta_L": 55, "Left": 123, "Right": 124, "F6": 97}
+def agent_press(tools: Any, x: float, y: float) -> None:
+    for kind in ("mousePressed", "mouseReleased"):
+        tools.call("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
 class Hand:
     def __init__(self) -> None:
         if sys.platform == "win32":
@@ -720,7 +723,7 @@ class Hand:
         elif sys.platform == "darwin":
             code = MAC_KEYS[letter] if letter in MAC_KEYS else "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
             one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
-            mask = {"Alt_L": self.Q.kCGEventFlagMaskAlternate, "Control_L": self.Q.kCGEventFlagMaskControl}.get(letter)
+            mask = {"Alt_L": self.Q.kCGEventFlagMaskAlternate, "Control_L": self.Q.kCGEventFlagMaskControl, "Meta_L": self.Q.kCGEventFlagMaskCommand}.get(letter)
             if mask:
                 self.Q.CGEventSetType(one, self.Q.kCGEventFlagsChanged)
                 self.flags = mask if down else 0

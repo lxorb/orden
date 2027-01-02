@@ -65,6 +65,8 @@ PAGES: dict[str, bytes] = {
     "/alert": page("Parity alert", "<p id=said>waiting</p>", "setTimeout(() => { alert('parity alert'); document.getElementById('said').textContent = 'alerted' }, 300)"),
     "/confirm": page("Parity confirm", "<p id=said>waiting</p>", "setTimeout(() => { document.getElementById('said').textContent = 'confirmed ' + confirm('go on?') }, 300)"),
     "/prompt": page("Parity prompt", "<p id=said>waiting</p>", "setTimeout(() => { document.getElementById('said').textContent = 'prompted ' + prompt('your name?', 'nobody') }, 300)"),
+    "/outer": page("Parity outer", "<p>outer words</p>", "const one = document.createElement('iframe'); one.src = `http://localhost:${location.port}/inner`; document.body.append(one)"),
+    "/inner": page("Parity inner", "<label>Within <input id=within></label><p id=held>holds nothing</p>", "document.getElementById('within').addEventListener('input', (event) => { document.getElementById('held').textContent = 'holds ' + event.target.value })"),
     "/ping": b"pong",
 }
 USER, PASSWORD = "parity", "s3cret-parity"
@@ -249,6 +251,7 @@ class Run:
         self.check("wait for the network to be idle", "browser_wait", {"tab": self.tab, "for": "network_idle"})
         self.check("navigate back to the form", "browser_navigate", {"tab": self.tab, "url": f"{base}/a"})
         self.check("its requests", "browser_network", {"tab": self.tab}, lambda said: None if any("/ping" in str(one.get("url", "")) for one in said.get("result", {}).get("requests", [])) else f"no /ping in {said.get('result')}")
+        self.framed()
         self.dialog("alert", "/alert", {"accept": True}, "alerted")
         self.dialog("confirm", "/confirm", {"accept": True}, "confirmed true")
         self.dialog("prompt", "/prompt", {"accept": True, "text": "parity"}, "prompted parity")
@@ -262,6 +265,15 @@ class Run:
             {"tab": self.tab},
         )
         self.check("it is gone", "browser_tabs", {}, lambda said: None if not any(one.get("id") == self.tab for one in said.get("result", {}).get("agent", [])) else f"{self.tab} is still listed")
+    def framed(self) -> None:
+        self.check("a page with a frame of another site", "browser_navigate", {"tab": self.tab, "url": f"{self.base}/outer"})
+        self.wait_for("the frame's words", "holds nothing")
+        found = self.check("find the frame's field", "browser_find", {"tab": self.tab, "role": "textbox", "name": "Within"}, lambda said: None if said.get("result", {}).get("matches") else f"no field in {said.get('result')}")
+        field = ((found.get("result") or {}).get("matches") or [{}])[0].get("ref", "f1e1")
+        self.check("type into the frame's field", "browser_type", {"tab": self.tab, "ref": field, "text": "Ada"})
+        self.wait_for("the frame has the words", "holds Ada")
+        self.check("press a key in the frame", "browser_press", {"tab": self.tab, "keys": "x"})
+        self.wait_for("the frame has the key", "holds Adax")
     def dialog(self, kind: str, path: str, answer: dict[str, Any], words: str) -> None:
         self.api.call("browser_navigate", {"tab": self.tab, "url": f"{self.base}{path}"})
         until = time.monotonic() + 15

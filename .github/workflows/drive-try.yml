@@ -1,0 +1,76 @@
+name: drive-try
+
+on:
+  push:
+    branches: ['tmp/pl-3369-drive-*']
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  drive:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, engine: windows64, run: 53334840180 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      IDENTIFIER: so.orden.Orden.probe.embed
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-${{ matrix.engine }}
+          path: app
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+
+      - uses: ./.github/actions/mac-python
+        with:
+          more: psutil
+
+      - name: Driven
+        timeout-minutes: 50
+        run: |
+          tar -xzf app/app.tgz -C app
+          if [ "$RUNNER_OS" = macOS ]; then
+            defaults write com.apple.CrashReporter DialogType none
+            python=python3
+            here=$(ls -d "$PWD"/app/*.app)
+            EXE="$here/Contents/MacOS/$(ls "$here/Contents/MacOS" | head -1)"
+          else
+            python=python
+            python -m pip install -q mss psutil pillow
+            EXE="$PWD/app/orden.exe"
+          fi
+          mkdir -p embed-out
+          while read -r one args; do
+            [ -n "$one" ] || continue
+            case "$one" in *=*) export "$one"; continue ;; esac
+            echo "::group::$one $args"
+            code=0
+            "$python" "scripts/$one-drive.py" --exe "$EXE" --identifier "$IDENTIFIER" $args 2>&1 | tee -a "embed-out/$one.txt" || code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            echo "drive $one $args: $code" | tee -a embed-out/drives.txt
+          done <drives.list
+          ! grep -v ': 0$' embed-out/drives.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: drive-try-${{ matrix.engine }}
+          path: |
+            embed-out
+            parity
+            probe-out
