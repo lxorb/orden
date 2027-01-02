@@ -2,7 +2,7 @@ import json
 from playwright.sync_api import Page
 import harness
 from harness import Drive
-from kit import DESK, pdf, put
+from kit import DESK, Model, pdf, put
 from tabs_kit import WS, front_is, holds, opened, tab, tabs_are, tree
 
 NEEDS = ("tab-stops",)
@@ -99,6 +99,8 @@ FRONTS = {
     "the settings": "() => window.ordenApp.settings.show('general')",
     "a website": f"() => {WS}.openPage('http://127.0.0.1:9/')",
 }
+TERMINAL = f"() => {WS}.openUnsaved('terminal', JSON.stringify({{ shell: 'ssh:pi', folder: null, key: 'keys' }}), 'pi', null, true)"
+MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 
 
 @DRIVE.part(**DESK)
@@ -116,6 +118,43 @@ def into_whatever_is_in_front(page: Page) -> None:
         DRIVE.check(inside, f"F6 stops at the head of {name}")
         page.keyboard.press("Shift+F6")
         DRIVE.waited(page, f"{REGION} !== 'editor'", f"Shift+F6 to leave {name}")
+
+
+@DRIVE.part(user_agent=MAC, **DESK)
+def a_question_over_whatever_is_in_front(page: Page) -> None:
+    page.route("http://127.0.0.1:9/**", lambda route: route.fulfill(body="<p>page</p>", content_type="text/html"))
+    Model(DRIVE).ready(page)
+    root = page.evaluate(f"() => {WS}.activeSpace.root")
+    put(page, f"{root}/Paper.pdf", pdf([["one"]]), "application/pdf")
+    def asks() -> None:
+        page.keyboard.press("Meta")
+        page.keyboard.press("Meta")
+    def leaves() -> None:
+        page.keyboard.press("Escape")
+        page.locator(".quick").wait_for(state="detached")
+    asks()
+    page.locator(".quick textarea").wait_for()
+    leaves()
+    for name, opens in {"a terminal": TERMINAL, **FRONTS}.items():
+        page.evaluate(opens)
+        painted(page)
+        if name == "a terminal":
+            page.locator(".xterm-helper-textarea").focus()
+        else:
+            to_region(page, "editor")
+        for lap in ("first", "second"):
+            page.evaluate(f"() => {{ window.had = {AT} }}")
+            asks()
+            page.keyboard.type("q")
+            page.locator(".quick textarea").wait_for()
+            said = page.evaluate("() => document.querySelector('.quick textarea').value")
+            DRIVE.check(said == "q", f"the {lap} question over {name} heard {said!r} of the q typed at once")
+            painted(page)
+            DRIVE.check(page.evaluate(f"() => {AT}.matches('.quick textarea')"), f"the {lap} question over {name} lost the keyboard")
+            page.evaluate("() => window.had.focus()")
+            DRIVE.check(page.evaluate(f"() => {AT}.matches('.quick textarea')"), f"{name} took the keyboard from the {lap} question over it")
+            leaves()
+            DRIVE.waited(page, f"{AT} === window.had", f"{name} to have the keyboard after the {lap} question")
 
 
 @DRIVE.part(**DESK)

@@ -177,9 +177,6 @@
     follows(term, mode, scope.value, listing)
     untrack(() => lit.set(0))
   })
-  $effect(() => {
-    if (open) input?.focus()
-  })
   let list = $state<HTMLElement>()
   $effect(() => {
     follows(lit.at)
@@ -257,6 +254,7 @@
       <input
         bind:this={input}
         bind:value={paletteWords.words}
+        data-lands
         onkeydown={onKeydown}
         placeholder="Search"
         spellcheck="false"
