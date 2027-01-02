@@ -435,6 +435,28 @@ describe('work behind a piece that did not arrive', () => {
     await after(HANDS_OFF)
     expect([did, reloading.shown]).toEqual([['shown'], false])
   })
+  test('is offered again before the page is, however often its door asked (lxorb/orden-issues#3524)', async () => {
+    const { reloading, arrived, lost } = await offline()
+    const { latched } = await import('./doors.svelte')
+    const { load } = lost()
+    void latched(() => arrived(load).then((one) => ({ default: one }))).ask()
+    await after(HANDS_OFF)
+    expect([reloading.shown, reloading.stuck]).toEqual([true, false])
+    reloading.again()
+    await after(HANDS_OFF)
+    expect([reloading.shown, reloading.stuck]).toEqual([true, true])
+  })
+  test('is said though it was asked for while a door asked that has what it wanted (lxorb/orden-issues#3524)', async () => {
+    const { reloading, arrived, lost } = await offline()
+    const { latched } = await import('./doors.svelte')
+    const { load, arrives } = lost()
+    void latched(() => arrived(load).then((one) => ({ default: one }))).warm()
+    void arrived(lost().load)
+    await after(HANDS_OFF)
+    arrives()
+    await after(70_000)
+    expect(reloading.shown).toBe(true)
+  })
   test('goes on by itself when its own piece was only slow and another one is missing', async () => {
     const { reloading, pressLoaded, arrived, did, lost, works } = await offline(() =>
       Promise.reject(new TypeError('Failed to fetch')),
