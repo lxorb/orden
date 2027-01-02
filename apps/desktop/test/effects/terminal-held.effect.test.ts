@@ -308,11 +308,11 @@ test('the list names each session as its tab is named, and says the rest only wh
     row.querySelector<HTMLElement>('.open')?.title,
   ])
   expect(rows).toEqual([
-    ['node, Plans 7d ago', null, 'node, Plans\nPlans'],
+    ['node, Plans 7d ago', null, 'node, Plans'],
     ['Build', 'Open', 'Build\nC:\\work'],
-    ['Deploy pi', 'Open elsewhere', 'Deploy'],
+    ['Deploy pi', 'Open elsewhere', 'Deploy\nOpen elsewhere'],
     ['pi Ended', null, 'pi'],
-    ['mine', 'Open elsewhere', 'mine\n/srv'],
+    ['mine', 'Open elsewhere', 'mine\n/srv\nOpen elsewhere'],
   ])
   expect(place.querySelector('.orden-action')?.textContent).toBe('End 2 idle sessions')
   void unmount(card, { outro: false })
