@@ -1,2 +1,2 @@
-windows64
-# Second start of the trial on .149, from the kept objects: an element takes a count only from its own page.
+linux64 linuxarm64 windows64 windowsarm64 macosx64
+# Chromium .159, the other five: macosarm64 has compiled what the patches changed.

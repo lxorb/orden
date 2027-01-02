@@ -48,6 +48,9 @@ jobs:
       runner: ${{ matrix.runner }}
       key: ${{ needs.plan.outputs.key }}
       variables: CEF_DECODERS=system
+      # Once, to measure it: from nothing and with lines in the symbols, against 13.9 h at level 0.
+      clean: ${{ matrix.platform == 'windows64' }}
+      gn_defines: ${{ matrix.platform == 'windows64' && 'symbol_level=1' || '' }}
 
   macs:
     needs: plan

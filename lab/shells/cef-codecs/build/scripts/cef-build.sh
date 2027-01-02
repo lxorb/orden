@@ -250,6 +250,7 @@ fetch() {
   # applies the patches in it as soon as Chromium is there.
   git clone -q https://github.com/chromiumembedded/cef.git "$WORK/cef"
   git -C "$WORK/cef" checkout -q "$CEF_COMMIT"
+  "$PY" "$ROOT/scripts/newer-chromium.py" "$WORK/cef"
 
   if [[ "${CEF_PGO:-true}" == true ]]; then pgo="--with-pgo-profiles"; fi
   # CEF's own checkout tool: CEF at the commit, the Chromium of CEF_VERSION (without its git history,
@@ -311,6 +312,8 @@ patched_targets() {
     components/constrained_window/constrained_window_views.cc
     components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
     components/performance_manager/performance_manager_tab_helper.cc
+    chrome/browser/ui/exclusive_access/fullscreen_controller.cc
+    content/browser/web_contents/web_contents_impl.cc
     cef/libcef/browser/surface_embed.cc
     cef/libcef/browser/chrome/chrome_content_browser_client_cef.cc
     cef/libcef/renderer/chrome/chrome_content_renderer_client_cef.cc"
