@@ -11,8 +11,8 @@ beforeEach(() => {
   stop = watchTextSize()
 })
 afterEach(() => stop())
-function turned(over: string, deltaY: number, ctrlKey = true): boolean {
-  const event = new WheelEvent('wheel', { ctrlKey, deltaY, bubbles: true, cancelable: true })
+function turned(over: string, deltaY: number, ctrlKey = true, deltaMode = 0): boolean {
+  const event = new WheelEvent('wheel', { ctrlKey, deltaY, deltaMode, bubbles: true, cancelable: true })
   document.querySelector(over)?.dispatchEvent(event)
   return event.defaultPrevented
 }
@@ -26,8 +26,10 @@ test('a pinch over a note is a step of its text size for each notch it covers, n
 test('a notch of a mouse is a step at once, out as well as in, whatever its size', () => {
   turned('p', -53)
   turned('p', -66.667)
+  turned('p', -1, true, 1)
   turned('p', 120)
   expect(step.mock.calls).toEqual([
+    ['zoom', 1],
     ['zoom', 1],
     ['zoom', 1],
     ['zoom', -1],
