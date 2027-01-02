@@ -1,15 +1,15 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
   import { onMount, untrack } from 'svelte'
-  import { boxOf, viewport } from '../../../ui-kit/src/api'
+  import { boxOf } from '../../../ui-kit/src/api'
   import { dur, fade, localNumber, stillness } from '../../../platform/src/api'
   import { account } from '../../../accounts/src/api'
   import { attending } from '../on-screen'
   import type { ChatPage } from './chat.svelte'
   import { estimate, READABLE } from './estimate'
   import { Glyph } from '../../../chat-kit/src/api'
-  import HoverBar from './HoverBar.svelte'
   import { host } from './host'
+  import type { Sheet } from './message-menu'
   import MessageRow from './MessageRow.svelte'
   import MessageSheet from './MessageSheet.svelte'
   import { saved } from './saved.svelte'
@@ -32,12 +32,13 @@
   let endAt = Number.POSITIVE_INFINITY
   let gliding = false
   let glideEnds: ReturnType<typeof setTimeout> | undefined
-  let hovered = $state.raw<{ id: string; top: number } | null>(null)
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- measurements, read when a window is built
   const measured = new Map<string, number>()
   let arrivedAfter = $state(Number.MAX_SAFE_INTEGER)
-  let sheet = $state<{ show: (event: MouseEvent, message: Message) => void }>()
+  let sheet = $state<Sheet>()
   const showMenu = (event: MouseEvent, message: Message) => sheet?.show(event, message)
+  const point = (event: PointerEvent) => sheet?.point(event)
+  const acting = $derived(sheet?.acting())
   const column = $derived(Math.min(READABLE, Math.max(160, width - 96)))
   const layout = $derived.by(() => {
     const items = page.items
@@ -152,7 +153,6 @@
       if (!atBottom(box)) return
       endGlide()
     }
-    hovered = null
     if (ended(box)) {
       page.place = 'end'
       endAt = bottomOf(box)
@@ -280,21 +280,6 @@
           : undefined
     }
   }
-  function pointing(event: PointerEvent) {
-    if (event.pointerType !== 'mouse' || viewport.touch) return
-    const row = (event.target as Element | null)?.closest('[data-message]')
-    if (!(row instanceof HTMLElement)) return
-    const id = row.dataset.message
-    if (!id || hovered?.id === id) return
-    const item = layout.items[layout.index.get(id) ?? -1]
-    if (item?.kind !== 'message' || item.pending || item.message.deleted || page.editing?.id === id) {
-      hovered = null
-      return
-    }
-    const slot = row.parentElement
-    hovered = { id, top: (slot?.offsetTop ?? 0) + (row.classList.contains('head') ? 12 : 2) }
-  }
-  const hoveredMessage = $derived(hovered ? messages.find((one) => one.id === hovered?.id) : null)
   let swiping = $state.raw<Swiping | null>(null)
   function swipedTo(id: string) {
     const message = messages.find((one) => one.id === id)
@@ -314,8 +299,8 @@
     bind:clientWidth={width}
     {onscroll}
     onkeydown={onKey}
-    onpointermove={pointing}
-    onpointerleave={() => (hovered = null)}
+    onpointerover={point}
+    onpointerleave={point}
     onwheel={endGlide}
     ontouchstart={endGlide}
     role="log"
@@ -356,15 +341,13 @@
               {page}
               {column}
               {arrivedAfter}
+              {acting}
               onmenu={showMenu}
             />
           {/if}
         </div>
       {/each}
       <div style:height="{span.below}px"></div>
-      {#if hoveredMessage && hovered}
-        <HoverBar {page} message={hoveredMessage} top={hovered.top} onmenu={showMenu} />
-      {/if}
     </div>
   </div>
 

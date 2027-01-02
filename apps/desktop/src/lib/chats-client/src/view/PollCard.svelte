@@ -90,6 +90,7 @@
     width: min(420px, 100%);
     margin-top: var(--space-1);
     padding: var(--space-4);
+    border: 1px solid var(--line);
     border-radius: var(--radius-md);
     background: var(--surface-2);
     container-type: inline-size;

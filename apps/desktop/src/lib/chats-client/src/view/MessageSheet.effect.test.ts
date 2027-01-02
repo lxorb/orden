@@ -1,7 +1,8 @@
 import type { Message } from '@orden/chats'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
-import { viewport } from '../../../ui-kit/src/api'
+import { menu, viewport } from '../../../ui-kit/src/api'
+import type { Sheet } from './message-menu'
 import { conversation } from './seed'
 
 const MessageSheet = (await import('./MessageSheet.svelte')).default
@@ -49,6 +50,27 @@ test('a held message opens a sheet: five quick reactions, the four most used act
     'Forward',
     'Copy text',
   ])
+  page.close()
+})
+test('the message acted on is the one under the pointer, and the one of the menu for as long as that is open (lxorb/orden-issues#3485)', async () => {
+  const { page, theirs: message } = await conversation()
+  const sheet = mount(MessageSheet, { target: document.body, props: { page } }) as Sheet
+  shown = sheet
+  const row = document.body.appendChild(document.createElement('div'))
+  row.dataset.message = message.id
+  row.addEventListener('pointerover', sheet.point)
+  row.addEventListener('pointerleave', sheet.point)
+  row.addEventListener('contextmenu', (event) => sheet.show(event, message))
+  const pointer = (type: string, pointerType = 'mouse') => row.dispatchEvent(new PointerEvent(type, { pointerType }))
+  pointer('pointerover', 'touch')
+  expect(sheet.acting()).toBeNull()
+  pointer('pointerover')
+  expect(sheet.acting()).toBe(message.id)
+  row.dispatchEvent(new MouseEvent('contextmenu'))
+  pointer('pointerleave')
+  expect(sheet.acting()).toBe(message.id)
+  menu.hide()
+  expect(sheet.acting()).toBeNull()
   page.close()
 })
 test('a quick reaction reacts and closes, a row closes and then runs, and the plus asks for the picker', async () => {

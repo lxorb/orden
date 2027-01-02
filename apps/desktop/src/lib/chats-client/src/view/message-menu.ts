@@ -28,6 +28,11 @@ import { remindTimes, remindWords } from './remind-times'
 import { reminders } from './reminders.svelte'
 import { saved } from './saved.svelte'
 
+export interface Sheet {
+  show: (event: MouseEvent, message: Message) => void
+  point: (event: PointerEvent) => void
+  acting: () => string | null
+}
 export const TILED: readonly string[] = ['Reply', 'Quote', 'Forward', 'Copy text']
 function reminderRows(page: ChatPage, message: Message): MenuEntry {
   const held = reminders.find(page.id, message.id)
