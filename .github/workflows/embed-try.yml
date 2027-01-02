@@ -1,0 +1,130 @@
+name: embed-try
+
+on:
+  push:
+    branches: ['tmp/pl-3369-try-*']
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  quick:
+    if: endsWith(github.ref, 'quick')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      RUSTFLAGS: -D warnings -C link-arg=-Wl,--unresolved-symbols=ignore-all
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+      - uses: ./.github/actions/desktop-setup
+        with:
+          target: x86_64-unknown-linux-gnu
+      - run: mkdir -p apps/desktop/dist && touch apps/desktop/dist/index.html
+      - run: cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --check
+      - run: cargo clippy --manifest-path apps/desktop/src-tauri/Cargo.toml --all-targets --keep-going -- -D warnings
+      - run: |
+          export LD_LIBRARY_PATH="$PWD/apps/desktop/src-tauri/target/debug${CEF_PATH:+:$CEF_PATH}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          M=apps/desktop/src-tauri/Cargo.toml
+          cargo test --no-fail-fast --manifest-path $M -p orden -p orden-web -p orden-extensions -p orden-system -p tauri-runtime-cef
+
+  app:
+    if: ${{ !endsWith(github.ref, 'quick') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, target: x86_64-pc-windows-msvc, engine: windows64, run: 52622927469 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      IDENTIFIER: so.orden.Orden.probe.embed
+      ROLLING: 'true'
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: cef-distrib-${{ matrix.engine }}
+          path: engine
+          run-id: ${{ matrix.run }}
+          github-token: ${{ github.token }}
+
+      - name: The lab's engine instead of the pinned one
+        run: |
+          file=$(ls "$PWD"/engine/cef_binary_*_minimal.tar.bz2)
+          sum=$(sha256sum "$file" | cut -d' ' -f1)
+          [ "$RUNNER_OS" = Windows ] && file="/$(cygpath -m "$file")"
+          echo "$sum  file://$file" >packaging/engine.sha256
+          cat packaging/engine.sha256
+
+      - uses: ./.github/actions/desktop-setup
+        with:
+          target: ${{ matrix.target }}
+
+      - uses: ./.github/actions/mac-python
+        with:
+          more: psutil
+
+      - name: The app
+        run: |
+          source scripts/edge-profile.sh
+          export CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+          config='{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
+          if [ "$RUNNER_OS" = macOS ]; then
+            defaults write com.apple.CrashReporter DialogType none
+            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles app --ignore-version-mismatches --config "$config"
+            app=$(ls -d apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
+            echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
+          else
+            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config "$config"
+            bash scripts/cef-beside.sh apps/desktop/src-tauri/target/${{ matrix.target }}/release
+            echo "EXE=$PWD/apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden.exe" >>"$GITHUB_ENV"
+          fi
+
+      - name: The app, kept for more drives
+        run: |
+          mkdir -p kept
+          if [ "$RUNNER_OS" = macOS ]; then
+            here=$(ls -d apps/desktop/src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app | head -1)
+            tar -czf kept/app.tgz -C "$(dirname "$here")" "$(basename "$here")"
+          else
+            kept=$PWD/kept/app.tgz
+            cd apps/desktop/src-tauri/target/${{ matrix.target }}/release
+            tar -czf "$kept" --exclude='*.pdb' --exclude='*.lib' --exclude='*.rlib' --exclude='*.d' --exclude=deps --exclude=build --exclude=.fingerprint --exclude=incremental --exclude=examples *
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: app-${{ matrix.engine }}
+          path: kept
+          compression-level: 0
+          retention-days: 4
+
+      - name: Driven
+        timeout-minutes: 45
+        run: |
+          [ "$RUNNER_OS" = macOS ] && python=python3 || { python=python; python -m pip install -q mss; }
+          mkdir -p embed-out
+          for one in ways ground panes back page-hit page-element web-switch extension-popup page-end web-tab web-alone page-asks; do
+            [ -e "scripts/$one-drive.py" ] || continue
+            echo "::group::$one"
+            code=0
+            "$python" "scripts/$one-drive.py" --exe "$EXE" --identifier "$IDENTIFIER" 2>&1 | tee "embed-out/$one.txt" || code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            echo "drive $one: $code" | tee -a embed-out/drives.txt
+          done
+          ! grep -v ': 0$' embed-out/drives.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: embed-try-${{ matrix.engine }}
+          path: embed-out
