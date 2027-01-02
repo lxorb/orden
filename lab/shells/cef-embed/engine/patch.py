@@ -8,6 +8,9 @@ pinch   A pinch enlarges the page and not the interface (pinch.patch: Chromium's
 scale   A transform on the element or a parent scales the page and does not resize it.
 view    The hidden window of an embedded page does not hold the page as well.
 focus   An element that loses the focus to nothing takes the keys back from its page (Chromium's TODO 508638062).
+dialog  A dialog of an embedded page (print, screen, passkey) stands in the window where the
+        page is seen and not in its hidden one. Not on macOS as long as the page around it
+        is in Alloy style, which has no place for such dialogs.
 gone    The process of the page around an embedded page may end: the browser goes on
         (Chromium's own cure, in 160: drop both edits there).
 """
@@ -29,6 +32,7 @@ HOST = "components/surface_embed/browser/surface_embed_host.cc"
 RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
 VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
 GRAPH = "components/performance_manager/performance_manager_tab_helper.cc"
+DIALOGS = "components/constrained_window/constrained_window_views.cc"
 
 FILES = {
     "cef_surface_embed.h": "cef/include/cef_surface_embed.h",
@@ -37,6 +41,57 @@ FILES = {
 }
 
 EDITS = [
+    (
+        DIALOGS,
+        "  return guest_view::GuestViewBase::GetTopLevelWebContents(\n"
+        "      initiator_web_contents->GetResponsibleWebContents());\n",
+        "  content::WebContents* top =\n"
+        "      guest_view::GuestViewBase::GetTopLevelWebContents(\n"
+        "          initiator_web_contents->GetResponsibleWebContents());\n"
+        "  // An embedded page is seen in the window of the page around it.\n"
+        "  while (auto* connector = top->GetSurfaceEmbedConnector()) {\n"
+        "    content::WebContents* parent = connector->GetParent();\n"
+        "    auto* manager =\n"
+        "        parent ? web_modal::WebContentsModalDialogManager::FromWebContents(\n"
+        "                     parent)\n"
+        "               : nullptr;\n"
+        "    if (!manager || !manager->delegate() ||\n"
+        "        !manager->delegate()->GetWebContentsModalDialogHost(parent)) {\n"
+        "      break;\n"
+        "    }\n"
+        "    top = parent;\n"
+        "  }\n"
+        "  return top;\n",
+    ),
+    (
+        DIALOGS,
+        '#include "content/public/browser/web_contents.h"\n',
+        '#include "content/public/browser/surface_embed_connector.h"\n'
+        '#include "content/public/browser/web_contents.h"\n',
+    ),
+    (
+        CONNECTOR,
+        "  virtual ~SurfaceEmbedConnector() = default;\n",
+        "  virtual ~SurfaceEmbedConnector() = default;\n"
+        "\n"
+        "  // Gets the page that shows the child.\n"
+        "  virtual WebContents* GetParent() = 0;\n",
+    ),
+    (
+        CONNECTOR_IMPL + ".h",
+        "  ui::AXTreeID GetParentAXTreeID() const override;\n",
+        "  ui::AXTreeID GetParentAXTreeID() const override;\n"
+        "  WebContents* GetParent() override;\n",
+    ),
+    (
+        CONNECTOR_IMPL + ".cc",
+        "bool SurfaceEmbedConnectorImpl::IsVisible() {\n",
+        "WebContents* SurfaceEmbedConnectorImpl::GetParent() {\n"
+        "  return parent_web_contents();\n"
+        "}\n"
+        "\n"
+        "bool SurfaceEmbedConnectorImpl::IsVisible() {\n",
+    ),
     (
         GRAPH,
         "  CHECK(render_frame_host->IsRenderFrameLive());\n"

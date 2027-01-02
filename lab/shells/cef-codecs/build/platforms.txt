@@ -1,1 +1,1 @@
-windows64 windowsarm64
+macosarm64

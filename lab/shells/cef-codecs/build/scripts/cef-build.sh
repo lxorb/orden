@@ -13,6 +13,7 @@
 #   fetch                   check out CEF and Chromium, patch, configure, and take
 #                           up the objects of OBJECTS_DIR if any (first job)
 #   restore                 unpack the tree that the previous job packed (next jobs)
+#   build-patched           compile the files that the patches changed
 #   build                   run ninja until the job's time is nearly up
 #   check-codecs            check that FFmpeg's H.264 and AAC decoders were compiled
 #   distrib                 make cef_binary_<version>_<platform>_minimal.tar.bz2
@@ -270,6 +271,7 @@ fetch() {
   if restore_objects; then objects=true; fi
 
   if [[ "$CEF_DECODERS" == system ]]; then "$PY" "$ROOT/system-decoders.py" "$SRC"; fi
+  "$PY" "$ROOT/scripts/newer-chromium.py" "$SRC"
   # A page as an element of another one.
   "$PY" "$ROOT/scripts/before-gn.py" "$SRC" "$ROOT/../../cef-embed/engine/patch.py"
 
@@ -302,6 +304,9 @@ patched_targets() {
     components/surface_embed/browser/surface_embed_host.cc
     components/surface_embed/renderer/surface_embed_web_plugin.cc
     chrome/browser/ui/views/frame/contents_web_view.cc
+    components/constrained_window/constrained_window_views.cc
+    components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
+    components/performance_manager/performance_manager_tab_helper.cc
     cef/libcef/browser/surface_embed.cc
     cef/libcef/browser/chrome/chrome_content_browser_client_cef.cc
     cef/libcef/renderer/chrome/chrome_content_renderer_client_cef.cc"
@@ -397,12 +402,15 @@ prune() {
   rm -rf "$trash"
 }
 
-# The patched files first, as only they are likely to fail, then everything.
-build() {
-  BUILD_STATUS=finished
+# The patched files, before everything else, as only they are likely to fail.
+build_patched() {
   # shellcheck disable=SC2046 # one word each
   build_targets -k 0 $(patched_targets)
-  if [[ "$BUILD_STATUS" == finished ]]; then build_targets "${BUILD_TARGETS[@]}"; fi
+}
+
+build() {
+  BUILD_STATUS=finished
+  build_targets "${BUILD_TARGETS[@]}"
   output "status=$BUILD_STATUS"
 }
 
@@ -661,14 +669,14 @@ annotate_failure() {
 
 stage="${1:-}"
 case "$stage" in
-  print-config | prepare | find-objects | fetch | restore | build | check-codecs | distrib | save | save-objects | drop-objects)
+  print-config | prepare | find-objects | fetch | restore | build-patched | build | check-codecs | distrib | save | save-objects | drop-objects)
     load_version
     load_platform
     run_stage "$(echo "$stage" | tr - _)"
     ;;
   drop-artifacts) drop_artifacts "${2:-}" ;;
   *)
-    echo "usage: $0 print-config|prepare|find-objects|fetch|restore|build|check-codecs|distrib|save|save-objects|drop-objects|drop-artifacts <prefix>" >&2
+    echo "usage: $0 print-config|prepare|find-objects|fetch|restore|build-patched|build|check-codecs|distrib|save|save-objects|drop-objects|drop-artifacts <prefix>" >&2
     exit 2
     ;;
 esac

@@ -2,6 +2,7 @@
 """cures.py <check-shell> <folder for pictures>: what patch.py adds and cures, tried through DevTools on a page
 that stands in another page. Ends with 1 if anything is missing."""
 import base64
+import ctypes
 import http.server
 import json
 import pathlib
@@ -87,6 +88,39 @@ def find(path):
     if not found:
         raise SystemExit(f"{path} did not open, exit {app.poll()}")
     return Session(found)
+
+
+def seen():
+    """How many windows of the program the system shows. A dialog itself says it is visible in either case."""
+    count = 0
+    if sys.platform == "win32":
+        from ctypes import wintypes
+
+        user = ctypes.windll.user32
+
+        def each(window, _):
+            nonlocal count
+            owner = wintypes.DWORD()
+            user.GetWindowThreadProcessId(wintypes.HWND(window), ctypes.byref(owner))
+            count += owner.value == app.pid and bool(user.IsWindowVisible(wintypes.HWND(window)))
+            return True
+
+        user.EnumWindows(ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)(each), 0)
+        return count
+    x11 = ctypes.CDLL("libX11.so.6")
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    display = ctypes.c_void_p(x11.XOpenDisplay(None))
+    root, parent, windows, number = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
+    x11.XDefaultRootWindow.restype = ctypes.c_ulong
+    top = ctypes.c_ulong(x11.XDefaultRootWindow(display))
+    x11.XQueryTree(display, top, ctypes.byref(root), ctypes.byref(parent), ctypes.byref(windows), ctypes.byref(number))
+    for at in range(number.value):
+        # XWindowAttributes: 136 bytes, map_state at 92, 2 is IsViewable.
+        said = ctypes.create_string_buffer(256)
+        x11.XGetWindowAttributes(display, ctypes.c_ulong(windows[at]), said)
+        count += int.from_bytes(said[92:96], sys.byteorder) == 2
+    x11.XCloseDisplay(display)
+    return count
 
 
 missing = []
@@ -200,6 +234,21 @@ try:
         ui = find("/ui")
         told("the page is seen again after that", soon(lambda: page.js("!document.hidden") and page.js(SIZE) == [800, 560]) and press() and keys())
         picture("end")
+        if sys.platform != "darwin":
+            before = seen()
+            page.js("void setTimeout(print)", gesture=True)
+            dialog = soon(lambda: next((one for one in targets() if one["url"].startswith("chrome://print")), None), 20)
+            told("a dialog of the page stands in the window where the page is seen", dialog and soon(lambda: seen() > before, 5), before, seen())
+            if dialog:
+                shown = Session(dialog)
+                for kind in ("rawKeyDown", "keyUp"):
+                    shown.send("Input.dispatchKeyEvent", type=kind, key="Escape", code="Escape", windowsVirtualKeyCode=27)
+            page.socket.settimeout(10)
+            try:
+                lives = page.js("1") == 1
+            except websocket.WebSocketTimeoutException:
+                lives = False
+            told("the page goes on after the dialog", lives)
         ui.js("prompt('close')")
         told("closing a page", soon(lambda: not any(one["url"].endswith("/page") for one in targets())) and app.poll() is None)
 except (OSError, websocket.WebSocketException) as fault:

@@ -146,6 +146,10 @@ jobs:
         if: inputs.resume_run != ''
         run: lab/shells/cef-codecs/build/scripts/cef-build.sh restore
 
+      - &build-patched
+        name: Compile what the patches changed
+        run: lab/shells/cef-codecs/build/scripts/cef-build.sh build-patched
+
       - &build
         name: Build
         id: build
@@ -284,6 +288,7 @@ jobs:
           path: ${{ runner.temp }}/cef-state
       - name: Unpack it
         run: lab/shells/cef-codecs/build/scripts/cef-build.sh restore
+      - *build-patched
       - *build
       - *check-codecs
       - *distrib

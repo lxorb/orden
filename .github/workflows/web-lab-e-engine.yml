@@ -3,7 +3,7 @@ name: web-lab-e engine
 # Builds the engine from source for each platform whose archive of these sources is not there
 # yet (lab/shells/cef-codecs/build/plan.sh). On GitHub's free runners: a platform is a chain of
 # jobs of its own, and the result is the artifact cef-<platform>-<key>. At most four runners
-# and one Mac at once, as all of the repository shares twenty.
+# and two Macs at once, as all of the repository shares twenty.
 on:
   push:
     branches: [web-lab-e]
@@ -55,7 +55,7 @@ jobs:
     name: ${{ matrix.platform }}
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.macs) }}
     permissions: { contents: read, actions: write }
