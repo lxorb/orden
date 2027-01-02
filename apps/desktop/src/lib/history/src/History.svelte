@@ -294,7 +294,7 @@
   .ai {
     --mark: var(--icon-sm);
     display: inline-flex;
-    margin-inline: var(--space-half);
+    margin-inline-start: var(--space-1);
     vertical-align: middle;
     color: var(--muted);
   }

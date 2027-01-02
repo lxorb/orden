@@ -358,6 +358,7 @@ interface Args {
   to: string
   name: string
   content: string
+  ai?: string
   id: string
   ids: string[]
   kind: string
