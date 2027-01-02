@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import type { Grant, Scope } from '../../../agent-protocol/src/api'
-import { SCOPE_GROUPS, SCOPE_WORDS } from './words'
+import { EXPERIMENTAL_WORD, hiddenKinds, TIME_WORD } from '../../../gates/src/api'
+import { groupsOn, SCOPE_GROUPS, SCOPE_WORDS } from './words'
 import {
   reaches,
   sidebars,
@@ -36,6 +37,13 @@ const own = (): Grant => ({
 const only = (...scopes: Scope[]): Grant => ({ ...own(), scopes })
 it('every right of an agent has one switch', () => {
   expect(SCOPE_GROUPS.flatMap((one) => one.scopes).sort()).toEqual(Object.keys(SCOPE_WORDS).sort())
+})
+it('a right of a feature is listed only while the feature is on', () => {
+  const listed = () => groupsOn().some((one) => one.scopes.includes('time'))
+  expect(listed()).toBe(false)
+  hiddenKinds.change(() => [EXPERIMENTAL_WORD, TIME_WORD])
+  expect(listed()).toBe(true)
+  hiddenKinds.change(() => [])
 })
 describe('a switch means what it says', () => {
   it('brings what a scope needs when it is turned on', () => {
