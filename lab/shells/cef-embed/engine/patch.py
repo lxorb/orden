@@ -16,6 +16,9 @@ token   An element takes a page's own count only for the surface it gave the pag
         has it). A page that comes from another element still speaks of its old
         surface; the count taken from there made the interface wait for a picture that never
         comes, at every change, and then no press reached the page.
+fills   A page that asks for the whole screen fills its element, and the page around it says
+        how large that is. Its hidden window stays as it is: on macOS it became a full
+        screen of its own, and the window the page is seen in was gone.
 gone    The process of the page around an embedded page may end: the browser goes on
         (Chromium's own cure, in 160: drop both edits there).
 """
@@ -36,6 +39,7 @@ CONNECTOR_IMPL = "content/browser/surface_embed/surface_embed_connector_impl"
 HOST = "components/surface_embed/browser/surface_embed_host.cc"
 RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
 VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
+FILLS = "chrome/browser/ui/exclusive_access/fullscreen_controller.cc"
 GRAPH = "components/performance_manager/performance_manager_tab_helper.cc"
 DIALOGS = "components/constrained_window/constrained_window_views.cc"
 
@@ -46,6 +50,12 @@ FILES = {
 }
 
 EDITS = [
+    (
+        FILLS,
+        "    if (web_contents->IsBeingVisiblyCaptured()) {\n",
+        "    if (web_contents->IsBeingVisiblyCaptured() ||\n"
+        "        web_contents->GetSurfaceEmbedConnector()) {\n",
+    ),
     (
         PLUGIN,
         "  if (!parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {\n",
