@@ -3,10 +3,11 @@
     corner = false,
     onIcon = false,
     ringed = onIcon,
-  }: { corner?: boolean; onIcon?: boolean; ringed?: boolean } = $props()
+    hollow = false,
+  }: { corner?: boolean; onIcon?: boolean; ringed?: boolean; hollow?: boolean } = $props()
 </script>
 
-<span class="unread" class:corner class:on-icon={onIcon} class:ringed aria-hidden="true"></span>
+<span class="unread" class:corner class:on-icon={onIcon} class:ringed class:hollow aria-hidden="true"></span>
 
 <style>
   .unread {
@@ -26,6 +27,10 @@
     position: absolute;
     top: calc(-1 * var(--space-half));
     inset-inline-end: calc(-1 * var(--space-half));
+  }
+  .hollow {
+    background: none;
+    border: 1.5px solid var(--accent);
   }
   .ringed {
     outline: 1.5px solid var(--bg);
