@@ -216,7 +216,7 @@ describe('the call to the crate, on a desktop', () => {
     await internalInvoke('restore_trash', { id: 'disk-1' })
     expect(crate.calls.map((one) => one.command)).toContain('restore_trash')
   })
-  test('a shell in a kept space starts in its working folder, and nothing else reaches the disk', async () => {
+  test('a shell in a kept space starts in its working folder, or not at all where only one will do, and nothing else reaches the disk', async () => {
     const { forInternal } = await import('./roots')
     const { root } = await mounted()
     expect(forInternal('pty_spawn', { folder: `${root}\\Work` })).toBe(true)
@@ -230,17 +230,13 @@ describe('the call to the crate, on a desktop', () => {
     ])
     expect(await internalInvoke('same_pdf', { from: '/tmp/Paper.pdf', space: root })).toBeNull()
     expect(crate.calls).toHaveLength(1)
-  })
-  test('a shell asked for in one folder of a kept space only starts there or not at all', async () => {
-    const { forInternal } = await import('./roots')
-    const { root } = await mounted()
     const only = (folder: string) => ({ id: 't1', folder: { only: folder } })
     expect(forInternal('pty_spawn', only(`${root}\\Work`))).toBe(true)
     expect(forInternal('pty_spawn', only('C:\\Users\\me'))).toBe(false)
     await internalInvoke('pty_spawn', only(`${root}\\Work`))
-    expect(crate.calls.map((one) => one.args)).toEqual([only('C:\\Users\\me\\Orden\\.orden\\.work\\Plans\\Work')])
+    expect(crate.calls[1]?.args).toEqual(only('C:\\Users\\me\\Orden\\.orden\\.work\\Plans\\Work'))
     await expect(internalInvoke('pty_spawn', only(`${root}\\Gone`))).rejects.toThrow('not there')
-    expect(crate.calls).toHaveLength(1)
+    expect(crate.calls).toHaveLength(2)
   })
 })
 

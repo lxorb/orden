@@ -4,10 +4,9 @@ import { memoryStorage } from '../../../../test/storage'
 const kept = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(kept))
 const { spaceSets, workspace } = await import('../../workspace/src/api')
+const { openTerminal, shells } = await import('./api')
 const { readSpec } = await import('./spec')
 const { openTerm } = await import('./online/open')
-const { openTerminal } = await import('./open')
-const { shells } = await import('./shells.svelte')
 const { held } = await import('./remote/held.svelte')
 const spaces = (archived: boolean, what: string) => {
   const a = { id: `a${what}${archived}`, name: 'A', root: `/notes/A${what}${archived}` }
