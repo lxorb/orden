@@ -4,6 +4,7 @@ import { buildBody, buildStyles, type HtmlOptions, renderNote } from './render'
 import { prepareNote } from '../../fences/src/api'
 import {
   type Carried,
+  carriedBy,
   pageSetupFor,
   paperInches,
   paperTwips,
@@ -37,6 +38,7 @@ export interface Note {
   path: Into
 }
 export interface RunOptions extends HtmlOptions {
+  policy: string
   resolveImage?: Resolve
   link?: FileOf
   picturesWritten?: (source: string) => string
@@ -61,7 +63,7 @@ async function sheetOf(note: Note, options: RunOptions, carried?: Carried): Prom
   return { ...sheet, page: inchesOf(note, options) }
 }
 async function fullSheet(note: Note, options: Running): Promise<Required<Sheet>> {
-  const sheet = await sheetOf(note, options, 'all')
+  const sheet = await sheetOf(note, options, carriedBy(options.policy))
   for (const src of sheet.missing) options.missing.add(src)
   return sheet
 }
@@ -85,7 +87,7 @@ export async function notePng(given: Note, options: RunOptions, width: number): 
   return first ?? null
 }
 async function picturesOf(sources: readonly string[], options: Running): Promise<Picture[]> {
-  const read = await readPictures(sources, options.resolveImage)
+  const read = await readPictures(sources, carriedBy(options.policy), options.resolveImage)
   const found = new Set(read.map((one) => one.src))
   for (const src of sources) if (!found.has(src)) options.missing.add(src)
   return read
@@ -146,7 +148,9 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
       const { toEpub } = await import('./epub')
       const about = aboutOf(note.source, note.name)
       const { scheme = 'light' } = options
-      const prepared = await prepareNote(note.source, scheme, options.readNote)
+      const prepared = await prepareNote(note.source, scheme, options.readNote, {
+        pictures: carriedBy(options.policy) === 'all',
+      })
       const body = buildBody(note.source, { ...options, ...prepared })
       const bytes = await toEpub({
         ...about,

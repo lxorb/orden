@@ -8,13 +8,13 @@ describe('a code fence before the note is drawn', () => {
     const fence = await prepareFences(
       '```mermaid\ngraph TD\n```\n',
       'dark',
-      { highlight: false },
-      (code, language, scheme) => {
-        asked.push(`${language} ${scheme}`)
+      { highlight: false, pictures: false },
+      (code, language, scheme, _where, pictures) => {
+        asked.push(`${language} ${scheme} ${String(pictures)}`)
         return Promise.resolve(`<svg>${code.trim()}</svg>`)
       },
     )
-    expect(asked).toEqual(['mermaid dark'])
+    expect(asked).toEqual(['mermaid dark false'])
     expect(fence('graph TD', 'mermaid') ?? fence('graph TD\n', 'mermaid')).toBe(
       '<figure class="diagram" data-language="mermaid"><svg>graph TD</svg></figure>\n',
     )

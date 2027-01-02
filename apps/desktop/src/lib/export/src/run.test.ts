@@ -52,6 +52,7 @@ vi.mock('./pictures', () => ({
     ),
 }))
 const { runExport } = await import('./run')
+const { CONTENT_POLICY: policy, INLINED_POLICY } = await import('../../files-out/src/api')
 const { EXPORT_FORMATS, EXPORT_VARIANTS } = await import('../../export-formats/src/api')
 const { busy } = await import('../../ui-kit/src/api')
 beforeEach(() => {
@@ -65,7 +66,7 @@ test('markdown with pictures links a picture under the name it landed at', async
       name: 'Trip.md',
       path: '/space/Trip.md',
     },
-    {},
+    { policy },
     undefined,
   )
   const payload = handed[0]
@@ -83,7 +84,7 @@ test('a page with its pictures goes out in pieces, each picture written in, neve
       name: 'Trip.md',
       path: '/space/Trip.md',
     },
-    {},
+    { policy },
     undefined,
   )
   const payload = handed[0]
@@ -97,7 +98,7 @@ test('a markdown export takes its pictures from the note as Orden finds them', a
   await runExport(
     'md',
     { source: 'see ![[a.png]] here\n', name: 'Trip.md', path: '/space/Trip.md' },
-    { picturesWritten: (source) => source.replace('![[a.png]]', '![](att/a.png)') },
+    { policy, picturesWritten: (source) => source.replace('![[a.png]]', '![](att/a.png)') },
     undefined,
   )
   const payload = handed[0]
@@ -110,6 +111,7 @@ test('a document export takes its pictures from the note as Orden finds them', a
     'md-assets',
     { source: 'see ![[a.png]] here\n', name: 'Trip.md', path: '/space/Trip.md' },
     {
+      policy,
       picturesWritten: (source) => {
         asked.push(source)
         return source.replace('![[a.png]]', '![](att/a.png)')
@@ -125,13 +127,14 @@ test('a document export takes its pictures from the note as Orden finds them', a
 test('a PDF handed an answer is never printed in front of the reader: one that cannot be written to the path fails', async () => {
   printed.length = 0
   const answer = () => Promise.resolve('/agent/Trip.pdf')
-  await expect(runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: HERE }, {}, answer)).rejects.toThrow()
+  const note = { source: '# Trip\n', name: 'Trip.md', path: HERE }
+  await expect(runExport('pdf', note, { policy }, answer)).rejects.toThrow()
   expect(printed).toEqual([])
 })
 test('a PDF wears the look it was asked for on paper too', async () => {
   for (const scheme of ['light', 'dark'] as const) {
     printed.length = 0
-    await runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: HERE }, { scheme }, undefined)
+    await runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: HERE }, { policy, scheme }, undefined)
     expect(printed[0]).toContain(`data-theme="${scheme}"`)
     expect(printed[0]).not.toContain('media="print"')
   }
@@ -146,7 +149,7 @@ test('every format that carries pictures says how many it could not', async () =
   const said: Record<string, string | null> = {}
   for (const id of ['pdf', 'html', 'md-assets', 'textbundle', 'docx', 'rtf', 'epub', 'jpg', 'png'] as const) {
     busy.troubles.only()
-    await runExport(id, note, {}, undefined)
+    await runExport(id, note, { policy }, undefined)
     said[id] = busy.trouble
   }
   const one = '1 attachment was missing from the export or could not be read'
@@ -163,6 +166,21 @@ test('every format that carries pictures says how many it could not', async () =
     png: two,
   })
 })
+test('a page for an agent names the host of what lies elsewhere and asks nobody for it', async () => {
+  const asked = vi.fn(() => Promise.reject(new Error('nobody is asked')))
+  vi.stubGlobal('fetch', asked)
+  const away = ['![](https://far.test/a.png)', '![](https%3A//far.test/b.png)', '![[https://far.test/c.mp4]]']
+  const source = ['# Trip', '![](here.png)', ...away, '![](https:/far.test/d.png)'].join('\n\n')
+  await runExport('html', { source, name: 'Trip.md', path: HERE }, { policy: INLINED_POLICY }, undefined)
+  const [payload] = handed
+  if (!payload || !('pieces' in payload)) throw new Error('the page was not handed over in pieces')
+  const page = await payload.pieces.text()
+  expect(asked).not.toHaveBeenCalled()
+  expect(page.match(/>far\.test<\/span>/g)).toHaveLength(away.length)
+  expect(page).not.toContain('<video')
+  expect(page).toContain('src="data:image/png;base64,AQ=="')
+  vi.unstubAllGlobals()
+})
 test('every format hands the answer it was given to the dialog it opens', async () => {
   const answer = () => Promise.resolve('/agent/Trip')
   const note = { source: '# Trip\n\n![](image.png)\n', name: 'Trip.md', path: '/space/Trip.md' }
@@ -170,7 +188,7 @@ test('every format hands the answer it was given to the dialog it opens', async 
   pdf.supported = true
   for (const { id } of [...EXPORT_FORMATS, ...EXPORT_VARIANTS]) {
     given.length = 0
-    await runExport(id, note, {}, answer).catch(() => null)
+    await runExport(id, note, { policy }, answer).catch(() => null)
     if (given.length === 0 || given.some((one) => one !== answer)) missed.push(id)
   }
   pdf.supported = false

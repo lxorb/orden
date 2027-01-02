@@ -36,6 +36,9 @@ export function attributesIn(tag: string): Map<string, Attribute> {
   }
   return said
 }
+const MEDIA = /<(img|video|audio)\b[^>]*>(?:<\/\1>)?/gi
+export const eachMedia = (html: string, drawn: (tag: string, said: Map<string, Attribute>) => string): string =>
+  html.replace(MEDIA, (tag) => drawn(tag, attributesIn(tag)))
 export const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 export const unescaped = (text: string): string => text.replace(AN_ESCAPE, '$1')
 export const literalEntities = (text: string): string => text.replace(/&(?=#?\w+;)/g, '&amp;')

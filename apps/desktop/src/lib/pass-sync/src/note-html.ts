@@ -1,16 +1,11 @@
 import { renderMarkdown } from '@orden/markdown'
+import { eachMedia, escapeAll } from '@orden/markdown/html'
 
-const IMAGE = /<img\b[^>]*>/gi
 const DATA_IMAGE = /^data:image\//i
-function attributeOf(tag: string, name: string): string {
-  return new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1] ?? ''
-}
-function linkInsteadOf(tag: string): string {
-  const src = attributeOf(tag, 'src')
-  if (DATA_IMAGE.test(src)) return tag
-  const alt = attributeOf(tag, 'alt')
-  return `<a href="${src}" rel="noopener noreferrer nofollow">${alt || src}</a>`
-}
-export function noteHtml(note: string): string {
-  return renderMarkdown(note, { escapeHtml: true, footnotes: true }).replace(IMAGE, linkInsteadOf)
-}
+export const noteHtml = (note: string): string =>
+  eachMedia(renderMarkdown(note, { escapeHtml: true, footnotes: true }), (tag, said) => {
+    const src = said.get('src')?.text ?? ''
+    if (DATA_IMAGE.test(src)) return tag
+    const words = [said.get('alt')?.text, said.get('title')?.text].find(Boolean) ?? src
+    return `<a href="${escapeAll(src)}" rel="noopener noreferrer nofollow">${escapeAll(words)}</a>`
+  })

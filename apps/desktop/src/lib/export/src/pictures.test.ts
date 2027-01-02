@@ -32,33 +32,40 @@ describe('naming the pictures inside a package', () => {
   })
   const inline = (mime: string) => `data:${mime};base64,${toBase64(PNG)}`
   test('keeps the name a picture came with', async () => {
-    const read = await readPictures([inline('image/png'), 'x'], () => Promise.resolve('x'))
+    const read = await readPictures([inline('image/png'), 'x'], 'all', () => Promise.resolve('x'))
     expect(read[0]?.name).toBe('picture.png')
   })
   test('gives two pictures of the same name one name each', async () => {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } })),
     )
-    const read = await readPictures(['https://one.example.com/pic.png', 'https://two.example.com/pic.png'])
+    const read = await readPictures(['https://one.example.com/pic.png', 'https://two.example.com/pic.png'], 'all')
     expect(read.map((one) => one.name)).toEqual(['pic.png', 'pic 2.png'])
   })
   test('takes the type the server declared over the one the name suggests', async () => {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(new Response(PNG, { status: 200, headers: { 'content-type': 'image/jpeg' } })),
     )
-    const read = await readPictures(['https://orden.so/odd.png'])
+    const read = await readPictures(['https://orden.so/odd.png'], 'all')
     expect(read[0]?.mime).toBe('image/jpeg')
   })
   test('leaves out a remote picture that cannot be fetched', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
-    expect(await readPictures(['https://orden.so/a.png'])).toEqual([])
+    expect(await readPictures(['https://orden.so/a.png'], 'all')).toEqual([])
+  })
+  test('asks nobody for a picture that lies elsewhere, where only the space is carried', async () => {
+    const asked = vi.fn(() => Promise.resolve(new Response(PNG)))
+    vi.stubGlobal('fetch', asked)
+    const nowhere = () => Promise.resolve(null)
+    expect(await readPictures(['https://far.test/a.png', '//far.test/b.png'], 'space', nowhere)).toEqual([])
+    expect(asked).not.toHaveBeenCalled()
   })
   test('leaves out one the server answered with an error page', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('nope', { status: 404 })))
-    expect(await readPictures(['https://orden.so/a.png'])).toEqual([])
+    expect(await readPictures(['https://orden.so/a.png'], 'all')).toEqual([])
   })
   test('decodes the pictures a note already carries inline', async () => {
-    const read = await readPictures([inline('image/jpeg')])
+    const read = await readPictures([inline('image/jpeg')], 'all')
     expect(read).toHaveLength(1)
     expect(read[0]?.mime).toBe('image/jpeg')
     expect([...(read[0]?.bytes ?? [])]).toEqual([...PNG])
@@ -68,7 +75,7 @@ describe('naming the pictures inside a package', () => {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } })),
     )
-    const read = await readPictures(['https://evil.example.com/a%2F..%2F..%2Fevil.png'])
+    const read = await readPictures(['https://evil.example.com/a%2F..%2F..%2Fevil.png'], 'all')
     expect(read[0]?.name).not.toContain('/')
     expect(read[0]?.name).not.toContain('..')
   })
@@ -76,28 +83,28 @@ describe('naming the pictures inside a package', () => {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(new Response(PNG, { status: 200, headers: { 'content-type': 'image/png' } })),
     )
-    const read = await readPictures(['https://evil.example.com/%2E%2E%2F'])
+    const read = await readPictures(['https://evil.example.com/%2E%2E%2F'], 'all')
     expect(read[0]?.name).toBe('picture.png')
   })
   test('a declared type that is not a plain media type is not trusted', async () => {
     vi.stubGlobal('fetch', () =>
       Promise.resolve(new Response(PNG, { status: 200, headers: { 'content-type': 'image/png" onerror="x' } })),
     )
-    const read = await readPictures(['https://evil.example.com/a.png'])
+    const read = await readPictures(['https://evil.example.com/a.png'], 'all')
     expect(read[0]?.mime).toBe('image/png')
   })
   test('a data URI cannot name a type that would break the file it goes into', async () => {
-    const read = await readPictures([`data:image/png" onerror="x;base64,${toBase64(PNG)}`])
+    const read = await readPictures([`data:image/png" onerror="x;base64,${toBase64(PNG)}`], 'all')
     expect(read[0]?.mime).toBe('image/png')
   })
   test('keeps the order it was asked in, minus what it could not read', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
-    const read = await readPictures([inline('image/png'), 'https://orden.so/gone.png', inline('image/gif')])
+    const read = await readPictures([inline('image/png'), 'https://orden.so/gone.png', inline('image/gif')], 'all')
     expect(read.map((one) => one.mime)).toEqual(['image/png', 'image/gif'])
   })
 })
 test('a damaged picture written into the note is left out and the others are carried', async () => {
   vi.stubGlobal('fetch', () => Promise.reject(new TypeError('not a picture')))
-  const read = await readPictures(['data:image/png;base64,*', 'data:image/png;base64,aGk='])
+  const read = await readPictures(['data:image/png;base64,*', 'data:image/png;base64,aGk='], 'all')
   expect(read.map((one) => one.src)).toEqual(['data:image/png;base64,aGk='])
 })

@@ -2,7 +2,7 @@ import { diskName } from '@orden/markdown/disk-names'
 import { decodeTarget } from '@orden/markdown/links'
 import { sourcesOf } from '@orden/markdown/sources'
 import { ENDINGS, mimeOfPath, parseDataUri, tried } from '../../platform/src/api'
-import { claimName, readPicture, type Resolve } from '../../files-out/src/api'
+import { type Carried, claimName, readPicture, type Resolve } from '../../files-out/src/api'
 
 export interface Picture {
   src: string
@@ -28,12 +28,16 @@ function baseName(src: string): string {
   return /^\.*$/.test(last) ? '' : last
 }
 export const itself: Resolve = (src) => Promise.resolve(src)
-export async function readPictures(sources: readonly string[], resolve: Resolve = itself): Promise<Picture[]> {
+export async function readPictures(
+  sources: readonly string[],
+  carried: Carried,
+  resolve: Resolve = itself,
+): Promise<Picture[]> {
   const read = await Promise.all(
     sources.map(async (src): Promise<Omit<Picture, 'name'> | null> => {
       const inline = tried(() => parseDataUri(src))
       if (inline) return { src, ...inline, mime: declaredMime(inline.mime) ?? mimeOf(src) }
-      const picture = await readPicture(src, resolve)
+      const picture = await readPicture(src, resolve, carried)
       if (!picture) return null
       return {
         src,

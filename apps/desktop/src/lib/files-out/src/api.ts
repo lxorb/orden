@@ -6,6 +6,7 @@ export { stemOf } from '@orden/markdown/shown'
 export {
   assetWithin,
   type Carried,
+  carriedBy,
   CONTENT_POLICY,
   INLINED_POLICY,
   inlinedOnly,

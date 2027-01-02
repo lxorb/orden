@@ -1,10 +1,10 @@
-import { escapeAll } from '@orden/markdown/html'
+import { eachMedia, escapeAll } from '@orden/markdown/html'
 import { type EmbeddedNote, type PictureResolver, renderMarkdown, type Wikilink } from '@orden/markdown'
 import { exportCss, tokensCss } from '@orden/themes/raw'
 import { inScheme } from '@orden/themes/write'
 import type { PageLook, Scheme } from '../../theme/src/api'
 import { attachmentsMissing, busy } from '../../ui-kit/src/api'
-import { asked, invoke, isDesktop } from '../../platform/src/api'
+import { asked, invoke, isDesktop, picturePlace } from '../../platform/src/api'
 import { type Fence, prepareNote } from '../../fences/src/api'
 import { aboutOf } from './document'
 import {
@@ -90,12 +90,28 @@ ${page}</body>
 </html>
 `
 }
+const HOST_STYLE = [
+  'display: inline-block',
+  'padding: 2px 8px',
+  'border: 1px solid var(--line)',
+  'border-radius: var(--radius-sm)',
+  'background: var(--surface-2)',
+  'color: var(--muted)',
+  'font-size: var(--text-sm)',
+].join('; ')
+const hostsNamed = (html: string): string =>
+  eachMedia(html, (tag, said) => {
+    const place = picturePlace(said.get('src')?.text ?? '', null)
+    return place.at === 'afar' ? `<span style="${HOST_STYLE}">${escapeAll(place.host ?? place.address)}</span>` : tag
+  })
 export async function renderNote(source: string, name: string, options: HtmlOptions = {}): Promise<string> {
+  const inlined = options.policy === INLINED_POLICY
   const prepared = await prepareNote(source, options.scheme ?? 'light', options.readNote, {
     highlight: !options.bare,
+    pictures: !inlined,
   })
   const built = buildHtml(source, name, { ...options, ...prepared })
-  return options.policy === INLINED_POLICY ? inlinedOnly(built) : built
+  return inlined ? inlinedOnly(hostsNamed(built)) : built
 }
 export async function exportPandoc(
   source: string,

@@ -32,6 +32,7 @@ interface FenceOptions {
   highlight?: boolean
   query?: ((code: string, language: string) => Promise<string | null>) | undefined
   base?: boolean
+  pictures?: boolean
 }
 export async function prepareNote(
   source: string,
@@ -50,7 +51,7 @@ export async function prepareNote(
   const fence = await prepareFences([source, ...embedded].join('\n\n'), scheme, options)
   return embed ? { fence, embed } : { fence }
 }
-export type Drawer = (code: string, language: string, scheme: Scheme) => Promise<string>
+export type Drawer = (...asked: Parameters<typeof drawDiagram>) => Promise<string>
 export async function prepareFences(
   source: string,
   scheme: Scheme,
@@ -64,7 +65,7 @@ export async function prepareFences(
   const drawings = blocks
     .filter((block) => DIAGRAM_LANGUAGES.has(block.language))
     .map(async (block) => {
-      const svg = await draw(block.code, block.language, scheme).catch(quietly)
+      const svg = await draw(block.code, block.language, scheme, 'document', options.pictures).catch(quietly)
       if (svg) diagrams.set(`${block.language}\n${block.code}`, svg)
     })
   const asking = options.query

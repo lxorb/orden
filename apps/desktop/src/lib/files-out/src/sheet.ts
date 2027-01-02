@@ -53,7 +53,12 @@ const PLACED = /(<(?:img|audio|video|source)\b[^>]*?\bsrc="|<image\b[^>]*?\bhref
 const AWAY = /^(?:data:|blob:|https?:|\/\/)/i
 const kept = (src: string): boolean => src.startsWith('blob:') || isKeptPicture(src.replace(/[?#].*$/, ''))
 const away = (src: string): boolean => assetPath(src) === null && AWAY.test(src)
-export async function readPicture(src: string, resolve: Resolve): Promise<Blob | null | undefined> {
+export type Carried = 'kept' | 'space' | 'all'
+const carries = (src: string, carried: Carried): boolean =>
+  kept(src) || carried === 'all' || (carried === 'space' && !away(src))
+export const carriedBy = (policy: string): Carried => (policy === CONTENT_POLICY ? 'all' : 'space')
+export async function readPicture(src: string, resolve: Resolve, carried: Carried): Promise<Blob | null | undefined> {
+  if (!carries(src, carried)) return undefined
   const picture = kept(src) || away(src) ? await pictureBytes(src).catch(quietly) : null
   if (picture || away(src)) return picture ?? undefined
   const path = await resolve(src)
@@ -67,7 +72,6 @@ export interface Sheet {
   missing: readonly string[]
   page?: PaperInches
 }
-export type Carried = 'kept' | 'space' | 'all'
 export async function sheetWith(
   html: string,
   resolve: Resolve,
@@ -75,17 +79,13 @@ export async function sheetWith(
   given: ReadonlyMap<string, Blob> = new Map(),
 ): Promise<Sheet> {
   const wanted = [...new Set([...html.matchAll(PLACED)].map((match) => match[2] ?? ''))].filter(
-    (src) =>
-      src &&
-      !given.has(src) &&
-      !/^data:/i.test(src) &&
-      (kept(src) || carried === 'all' || (carried === 'space' && !away(src))),
+    (src) => src && !given.has(src) && !/^data:/i.test(src) && carries(src, carried),
   )
   const pictures = new Map<string, Blob | null>(given)
   const missing: string[] = []
   await Promise.all(
     wanted.map(async (src) => {
-      const picture = await readPicture(src, resolve)
+      const picture = await readPicture(src, resolve, carried)
       if (picture !== undefined) pictures.set(src, picture)
       if (!picture) missing.push(src)
     }),
