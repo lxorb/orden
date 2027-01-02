@@ -37,7 +37,7 @@ interface World {
   refuse: string | null
   refuseStatus: number
   asked: string[]
-  tabs: { path: string | null; note: { key: string; shared?: string } }[]
+  tabs: { kind: string; path: string | null; note: { key: string; shared?: string } }[]
   notes: Record<string, string>
   shared: SharedItem[]
   words: Record<string, string>
@@ -259,7 +259,7 @@ function sharedFile(id: string, path: string, owner: string, role = 'write'): Sh
   }
 }
 const reading = (...ids: string[]) =>
-  (world.tabs = ids.map((id) => ({ path: null, note: { key: `tab-${id}`, shared: id } })))
+  (world.tabs = ids.map((id) => ({ kind: 'note', path: null, note: { key: `tab-${id}`, shared: id } })))
 const treeWith = (root: string, ...below: string[]): SharedTree => ({
   root: { id: root, path: `${root}.md` },
   notes: [root, ...below].map((id) => ({ id, path: `${id}.md`, title: id, kind: 'note', updatedAt: 1 })),
