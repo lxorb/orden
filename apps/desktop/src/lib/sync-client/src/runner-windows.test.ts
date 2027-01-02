@@ -1,5 +1,6 @@
 import '../../sync-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { SharedDoc } from '@orden/editor'
 import { emptyCanvas, readCanvas } from '@orden/markdown/canvas'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { MINE, TEXT } from '@orden/rooms'
@@ -449,7 +450,7 @@ describe('a note open in the engine’s window', () => {
     const entry = engine.core.entry(id)
     if (!entry) throw new Error('no entry')
     engine.core.spaceOf(id)?.put(entry, { seq: 1 })
-    Object.assign(note, { live: { announce: () => undefined } })
+    Object.assign(note, { live: new SharedDoc() })
     vi.stubGlobal(
       'WebSocket',
       class {
