@@ -11,7 +11,11 @@ const KEEPS = [
 ].join()
 export function keepsSwipe(from: Element | null, page: Element, atEdge = false, rows = false): boolean {
   for (let node = from; node && node !== page; node = node.parentElement) {
-    if (node.matches(KEEPS) || (!atEdge && node.matches('[data-turns-pages]'))) return true
+    if (node.matches(KEEPS)) return true
+    if (node.matches('[data-turns-pages]')) {
+      if (!atEdge) return true
+      continue
+    }
     const { touchAction, overflowX } = getComputedStyle(node)
     if (/^(none|pinch-zoom)$/.test(touchAction) || (rows && touchAction.startsWith('pan-y'))) return true
     if (node.scrollWidth <= node.clientWidth + 1) continue

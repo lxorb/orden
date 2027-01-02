@@ -82,9 +82,3 @@ export function ordered<T extends ThreadHead>(
         Number(unread.has(b.id)) - Number(unread.has(a.id)),
     )
 }
-export function beside<T extends { id: string }>(list: readonly T[], id: string, step: 1 | -1): T | null {
-  if (list.length < 2) return null
-  const at = list.findIndex((one) => one.id === id)
-  if (at < 0) return list[step === 1 ? 0 : list.length - 1] ?? null
-  return list[(at + step + list.length) % list.length] ?? null
-}

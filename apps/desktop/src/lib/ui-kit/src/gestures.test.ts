@@ -52,8 +52,10 @@ describe('what owns the gesture under the finger', () => {
     expect(keepsSwipe(nest(host, board, box('visible', 320)), host)).toBe(true)
   })
   test('but not in a drawer’s edge strip, where the drawer goes first, as Google Docs’ does', () => {
-    const board = Object.assign(box('visible', 320), { matches: (what: string) => what === '[data-turns-pages]' })
-    expect(keepsSwipe(nest(host, board, box('visible', 320)), host, true)).toBe(false)
+    for (const wide of [box('visible', 320), box('auto', 900)]) {
+      const board = Object.assign(wide, { matches: (what: string) => what === '[data-turns-pages]' })
+      expect(keepsSwipe(nest(host, board, box('visible', 320)), host, true)).toBe(false)
+    }
     expect(keepsSwipe(nest(host, box('auto', 900)), host, true)).toBe(true)
   })
   test.each(['[data-covers]', '[data-push-over]', '.orden-scrim', '.orden-layer', '[role=slider]'])(
