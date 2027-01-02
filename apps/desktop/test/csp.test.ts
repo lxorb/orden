@@ -37,8 +37,6 @@ describe('the content policy', () => {
         .filter((one) => one.startsWith("'sha256-"))
         .sort(),
     ).toEqual([...new Set([...inline, hashOf(START)])].sort())
-    for (const path of ['../pass-link.html', '../../../services/sync/src/sync-server-pass/src/link-page.ts'])
-      expect(/script-src [^;"]*/.exec(read(path))?.[0], path).toBe(`script-src 'self' ${hashOf(START)}`)
     expect(START).not.toMatch(/<\/script|<!--/i)
     for (const name of ['default-src', 'script-src', 'worker-src'])
       expect(
@@ -48,6 +46,17 @@ describe('the content policy', () => {
     expect(directives.has('script-src-elem')).toBe(false)
     for (const name of ['script-src-attr', 'object-src', 'base-uri', 'form-action'])
       expect(said(name)).toEqual(["'none'"])
+  })
+  test('of a shared Pass link is its own, tighter, and stands before anything the page loads', () => {
+    const page = read('../pass-link.html')
+    const written = /http-equiv="Content-Security-Policy"\s*content="([^"]*)"/.exec(page)
+    expect(written?.[1]?.split('; ')).toEqual([
+      "default-src 'none'",
+      `script-src 'self' ${hashOf(START)}`,
+      ...['style-src', 'connect-src', 'img-src', 'font-src'].map((one) => `${one} 'self'`),
+      ...['object-src', 'base-uri', 'form-action'].map((one) => `${one} 'none'`),
+    ])
+    expect(page.search(/<(?:script|link|style)\b/)).toBeGreaterThan(written?.index ?? Infinity)
   })
   test('reaches plain http on this machine only, by name and by address, in words every browser takes', () => {
     const plain = said('connect-src').filter((one) => /^(?:http|ws):/.test(one))

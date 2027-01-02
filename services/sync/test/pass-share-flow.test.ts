@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import type { Item, Login, Role } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { call, type TestEnv, testEnv } from './harness'
@@ -1004,7 +1006,7 @@ describe('a secure link', () => {
   })
 })
 describe('the page a secure link opens', () => {
-  test('is served at /pass-link/<id> with a policy that lets nothing else in', async () => {
+  test('is served at /pass-link/<id>, framed by nobody, kept and told on nowhere', async () => {
     const page = testEnv({
       ASSETS: {
         fetch: (request: Request) =>
@@ -1017,11 +1019,8 @@ describe('the page a secure link opens', () => {
     })
     const answer = await call(page, '/pass-link/AAAAAAAAAAAAAAAAAAAAAA', { host: 'app.orden.so' })
     expect(answer.text).toBe('/pass-link.html')
-    const policy = answer.headers.get('content-security-policy') ?? ''
-    expect(policy).toContain("default-src 'none'")
-    expect(policy).toContain("script-src 'self'")
-    expect(policy).toContain("frame-ancestors 'none'")
-    expect(policy).not.toContain('unsafe')
+    expect(answer.headers.get('content-security-policy')).toBe("frame-ancestors 'none'")
+    expect(answer.headers.get('x-frame-options')).toBe('DENY')
     expect(answer.headers.get('referrer-policy')).toBe('no-referrer')
     expect(answer.headers.get('cache-control')).toBe('no-store')
     expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
@@ -1048,4 +1047,35 @@ describe('the page a secure link opens', () => {
       expect(elsewhere.headers.get('content-security-policy') ?? '', host).not.toContain("default-src 'none'")
     }
   })
+  test.each(['stable', 'unstable'])(
+    'of the %s release runs its own scripts and no other, whatever release the server is of',
+    async (channel) => {
+      const page = readFileSync(fileURLToPath(new URL('../../../apps/desktop/pass-link.html', import.meta.url)), 'utf8')
+      const hash = /'sha256-[^']+'/.exec(page)?.[0] ?? ''
+      const older = `'sha256-${'A'.repeat(43)}='`
+      const pages: Record<string, string> = {
+        '/pass-link.html': page.replace(hash, older),
+        '/_unstable/pass-link.html': page,
+      }
+      const fetch = (request: Request) =>
+        Promise.resolve(
+          new Response(pages[new URL(request.url).pathname], { headers: { 'content-type': 'text/html' } }),
+        )
+      const answer = await call(testEnv({ ASSETS: { fetch } }), '/pass-link/AAAAAAAAAAAAAAAAAAAAAA', {
+        host: 'app.orden.so',
+        headers: { cookie: `__Host-orden-channel=${channel}` },
+      })
+      const own = /http-equiv="Content-Security-Policy"\s*content="([^"]*)"/.exec(answer.text)?.[1] ?? ''
+      const scripts = [own, answer.headers.get('content-security-policy') ?? ''].flatMap((policy) => {
+        const said = new Map(policy.split('; ').map((one) => [one.split(' ')[0], one.split(' ').slice(1)]))
+        return [said.get('script-src') ?? said.get('default-src') ?? []].filter((one) => one.length)
+      })
+      const runs = (source: string) => scripts.every((one) => one.includes(source))
+      const [its, other] = channel === 'stable' ? [older, hash] : [hash, older]
+      expect([its, "'self'"].map(runs)).toEqual([true, true])
+      expect([other, "'unsafe-inline'", "'unsafe-eval'", 'https:', 'https://evil.example', '*'].filter(runs)).toEqual(
+        [],
+      )
+    },
+  )
 })
