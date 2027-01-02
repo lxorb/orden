@@ -288,8 +288,8 @@ def left_by_a_newer_build(page) -> None:
             route.fulfill(**answer)
 
     page.on("request", lambda one: loads.append(one.url) if one.is_navigation_request() else None)
-    page.route("**/assets/one-file-*.js", lambda route: old(route, {"status": 404}))
-    page.route(f"{WORKER.origin}/", lambda route: old(route, {"content_type": "text/html", "body": entry}))
+    page.context.route("**/assets/one-file-*.js", lambda route: old(route, {"status": 404}))
+    page.context.route(f"{WORKER.origin}/", lambda route: old(route, {"content_type": "text/html", "body": entry}))
 
 
 def posts(page, other, words: str) -> None:

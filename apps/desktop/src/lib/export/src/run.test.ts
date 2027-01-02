@@ -127,7 +127,7 @@ test('a document export takes its pictures from the note as Orden finds them', a
 test('a PDF handed an answer is never printed in front of the reader: one that cannot be written to the path fails', async () => {
   printed.length = 0
   const answer = () => Promise.resolve('/agent/Trip.pdf')
-  const note = { source: '# Trip\n', name: 'Trip.md', path: HERE }
+  const note = { source: '# Trip\n', name: 'Trip.md', path: HERE as Into }
   await expect(runExport('pdf', note, { policy }, answer)).rejects.toThrow()
   expect(printed).toEqual([])
 })
