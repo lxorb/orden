@@ -283,6 +283,10 @@ export function placeOf({ path, shared }: { path: string | null; shared: string 
   if (path !== null) return path
   return shared === null ? HERE : { shared, vault: !!sharedWithYou.rootOf(shared)?.space.vault }
 }
+export function pastesMarkup(types: readonly string[], text: string): boolean {
+  if (types.includes('text/html')) return true
+  return /<[a-z][\w:-]*(?:[\s/>]|$)/i.test(text)
+}
 export const trustsHtmlAt = (path: string | null): boolean => account.guest === null && !reachedByOthers(path)
 export const trustsHtmlIn = ({ pasted, shared, path }: NoteDoc): boolean =>
   !pasted && shared === null && trustsHtmlAt(path)

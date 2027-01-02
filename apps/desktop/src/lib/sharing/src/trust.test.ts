@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { pastesMarkup } from './trust'
+import { pastesMarkup } from './sharing.svelte'
 
 describe('a paste that could have brought markup in', () => {
   test('is one the clipboard carried HTML for', () => {
