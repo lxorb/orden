@@ -118,6 +118,17 @@ try:
     ui.js(CROSS)
     time.sleep(3)
     told("closing a page", app.poll() is None and not any("video.html" in one["url"] for one in targets()))
+
+    if ui.js("!!document.querySelector('embed')"):
+        ui.socket.send(json.dumps({"id": 0, "method": "Page.crash"}))
+        time.sleep(4)
+        told("the process of the interface ends and the program goes on", app.poll() is None, "exit", app.poll())
+        ui = find("lab://ui")
+        ui.call("Page.reload")
+        time.sleep(4)
+        told("the interface shows a page again", ui.js("!!document.querySelector('embed')") and app.poll() is None)
+    else:
+        print("not measured: the process of the interface ends, as no page is open")
 except (OSError, websocket.WebSocketException) as fault:
     told("the shell stays alive", False, repr(fault), "exit", app.poll())
 finally:
