@@ -221,6 +221,8 @@ const LAWS = {
         'const unheard = hear(box, { wheel: turned }, { passive: false })',
       ":function[params.0.typeAnnotation.typeAnnotation.typeName.name='WheelEvent'] CallExpression[callee.property.name='preventDefault']":
         'const turned = (event: WheelEvent) => event.preventDefault()',
+      "SvelteAttribute[key.name=/^onwheel/] CallExpression[callee.property.name='preventDefault']":
+        '<div onwheel={(event) => event.preventDefault()}></div>',
     },
   },
   'pass-heard': {

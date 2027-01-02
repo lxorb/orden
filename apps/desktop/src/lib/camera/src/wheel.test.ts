@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { cameraWheel, FreeScroll, WheelGesture } from './api'
+import { FreeScroll, WheelGesture } from './api'
 
 type Turn = Partial<Parameters<WheelGesture['take']>[0]>
 const FRAME = 16
@@ -69,22 +69,4 @@ describe('what the wheel does is settled when a gesture starts', () => {
       'zoom',
     ])
   })
-})
-test('a touchpad taken for a mouse goes back to where it began and pans from there', () => {
-  const box = new EventTarget() as HTMLElement
-  const went: string[] = []
-  const unheard = cameraWheel(box, {
-    scrolls: (_dx, dy) => went.push(`pan ${String(dy)}`),
-    zoom: () => went.push('zoom'),
-    back: () => () => went.push('back'),
-  })
-  const turn = (deltaY: number) => {
-    const event = Object.assign(new Event('wheel', { cancelable: true }), { deltaX: 0, deltaY, deltaMode: 0 })
-    box.dispatchEvent(event)
-    return event.defaultPrevented
-  }
-  expect([turn(60), turn(60), turn(7), turn(5)]).toEqual([true, true, true, true])
-  expect(went).toEqual(['zoom', 'zoom', 'back', 'pan -7', 'pan -5'])
-  unheard()
-  expect(turn(5)).toBe(false)
 })

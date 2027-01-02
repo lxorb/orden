@@ -74,6 +74,7 @@
     return grip.x ? 'ew-resize' : grip.y ? 'ns-resize' : 'move'
   }
   function pressed(event: PointerEvent) {
+    motion.stop()
     if (event.button !== 0 || (!face && down.length)) return
     const grip = gripUnder(event)
     if (!grip) return
@@ -151,7 +152,9 @@
   onkeydown={stepped}
 >
   <div class="window" bind:this={pane}>
-    <div class="picture" style={put({ left: 0, top: 0, width: size.width, height: size.height })}>{@render children()}</div>
+    <div class="picture" style={put({ left: 0, top: 0, width: size.width, height: size.height })}>
+      {@render children()}
+    </div>
     <div class="frame" style={put(box)}>
       {#if !face}
         <span class="corner"></span>
