@@ -1,9 +1,11 @@
+use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;
 
 use tauri::http::{header, HeaderValue, Method, Request, Response, StatusCode};
+use tauri::scope::fs::Pattern;
 use tauri::Manager as _;
 
 use crate::Engine;
@@ -15,7 +17,8 @@ pub fn served(builder: tauri::Builder<Engine>) -> tauri::Builder<Engine> {
         let app = context.app_handle().clone();
         crate::lane::pooled(move || {
             let scope = app.asset_protocol_scope();
-            let mut answer = answered(&request, |path| scope.is_allowed(path));
+            let spelled = |path: &Path| lies_by_name(&scope.allowed_patterns(), path);
+            let mut answer = answered(&request, spelled, |path| scope.is_allowed(path));
             if let Ok(origin) = HeaderValue::from_str(&own_origin(&app)) {
                 answer.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
             }
@@ -30,8 +33,19 @@ fn own_origin(app: &tauri::AppHandle<Engine>) -> String {
         _ => "http://tauri.localhost".to_owned(),
     }
 }
-fn answered(request: &Request<Vec<u8>>, allowed: impl Fn(&Path) -> bool) -> Response<Vec<u8>> {
-    let mut answer = found(request, allowed).unwrap_or_else(|status| {
+fn lies_by_name(scope: &HashSet<Pattern>, path: &Path) -> bool {
+    let asked = crate::paths::folded(path).to_string_lossy().to_lowercase();
+    scope
+        .iter()
+        .filter_map(|one| Pattern::new(&one.as_str().to_lowercase()).ok())
+        .any(|one| one.matches(&asked))
+}
+fn answered(
+    request: &Request<Vec<u8>>,
+    spelled: impl Fn(&Path) -> bool,
+    allowed: impl Fn(&Path) -> bool,
+) -> Response<Vec<u8>> {
+    let mut answer = found(request, spelled, allowed).unwrap_or_else(|status| {
         let mut refused = Response::new(Vec::new());
         *refused.status_mut() = status;
         refused
@@ -45,6 +59,7 @@ fn answered(request: &Request<Vec<u8>>, allowed: impl Fn(&Path) -> bool) -> Resp
 }
 fn found(
     request: &Request<Vec<u8>>,
+    spelled: impl Fn(&Path) -> bool,
     allowed: impl Fn(&Path) -> bool,
 ) -> Result<Response<Vec<u8>>, StatusCode> {
     let asked = request.uri().path();
@@ -52,6 +67,9 @@ fn found(
     let asked = asked.decode_utf8().map_err(|_| StatusCode::BAD_REQUEST)?;
     let path = tauri::path::SafePathBuf::new(Path::new(asked.as_ref()).to_path_buf())
         .map_err(|_| StatusCode::FORBIDDEN)?;
+    if !spelled(path.as_ref()) {
+        return Err(StatusCode::FORBIDDEN);
+    }
     let real = fs::canonicalize(&path).map_err(|_| StatusCode::FORBIDDEN)?;
     if !allowed(&real) {
         return Err(StatusCode::FORBIDDEN);
@@ -134,11 +152,13 @@ pub fn media_kind(path: &Path) -> Option<&'static str> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{answered, media_kind};
+    use super::{answered, lies_by_name, media_kind};
+    use std::collections::HashSet;
     use std::path::Path;
     use tauri::http::{Request, Response, StatusCode};
+    use tauri::scope::fs::Pattern;
 
-    fn asked(path: &Path, range: Option<&str>) -> Response<Vec<u8>> {
+    fn request(path: &Path, range: Option<&str>) -> Request<Vec<u8>> {
         let said = percent_encoding::utf8_percent_encode(
             path.to_str().expect("a plain name"),
             percent_encoding::NON_ALPHANUMERIC,
@@ -147,8 +167,45 @@ mod tests {
         if let Some(range) = range {
             request = request.header("range", range);
         }
-        let request = request.body(Vec::new()).expect("a request");
-        answered(&request, |path| !path.ends_with("beyond.png"))
+        request.body(Vec::new()).expect("a request")
+    }
+    fn asked(path: &Path, range: Option<&str>) -> Response<Vec<u8>> {
+        answered(&request(path, range), |_| true, |path| !path.ends_with("beyond.png"))
+    }
+    #[test]
+    fn a_path_is_allowed_before_the_disk_is_asked() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let picture = dir.path().join("a.png");
+        crate::paths::put(&picture, "0123456789").expect("a file");
+        let disk = |_: &Path| -> bool { panic!("the disk was asked") };
+        let refused = answered(&request(&picture, None), |_| false, disk);
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    }
+    #[test]
+    fn a_path_lies_in_the_scope_by_its_name_alone() {
+        let scope = HashSet::from([Pattern::new("/Spaces/Home/**").expect("a pattern")]);
+        for inside in ["/Spaces/Home/a.png", "/spaces/home/Trips/.b/a.png", "/Spaces//Home/a.png"] {
+            assert!(lies_by_name(&scope, Path::new(inside)), "{inside}");
+        }
+        for outside in [
+            "/elsewhere/a.png",
+            "/Spaces/Homeless/a.png",
+            "/Spaces/Home/../a.png",
+            "//elsewhere/Spaces/Home/a.png",
+        ] {
+            assert!(!lies_by_name(&scope, Path::new(outside)), "{outside}");
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn a_share_lies_in_the_scope_by_its_own_name() {
+        let scope = HashSet::from([Pattern::new(r"\\nas\Notes\**").expect("a pattern")]);
+        for inside in [r"\\nas\Notes\a.png", r"\\NAS\notes\Trips\a.png", "//nas/Notes/a.png"] {
+            assert!(lies_by_name(&scope, Path::new(inside)), "{inside}");
+        }
+        for outside in [r"\\other\Notes\a.png", r"\\nas\Music\a.png", r"C:\Notes\a.png"] {
+            assert!(!lies_by_name(&scope, Path::new(outside)), "{outside}");
+        }
     }
     #[test]
     fn a_picture_is_served_whole_or_in_part_and_the_words_of_a_note_never() {
