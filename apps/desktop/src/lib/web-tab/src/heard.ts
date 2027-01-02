@@ -5,7 +5,7 @@ import type { Hear } from '../../windows/src/api'
 import { mute } from './mute'
 import type { Page } from './pages.svelte'
 import { siteOf } from './permissions.svelte'
-import { answer } from './passed.svelte'
+import { answer } from './passed'
 import { asideFor, isMuted, keepZoom } from './sites'
 import { unfill } from './unfill'
 

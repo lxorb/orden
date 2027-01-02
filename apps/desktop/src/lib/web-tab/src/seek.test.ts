@@ -13,7 +13,7 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 const { seek, shut, sought } = await import('./seek')
-const { addressing, answer } = await import('./passed.svelte')
+const { answer } = await import('./passed')
 const { Page } = await import('./pages.svelte')
 beforeEach(() => {
   called.length = 0
@@ -143,9 +143,8 @@ describe('the script in every page', () => {
   test('leaves every other key alone', () => {
     const one = page()
     const others: Key[] = [
-      { keyCode: 76, ctrlKey: true, shiftKey: true },
-      { keyCode: 68, ctrlKey: true, altKey: true },
-      { keyCode: 68, altKey: true, shiftKey: true },
+      { keyCode: 76, ctrlKey: true },
+      { keyCode: 68, altKey: true },
       { keyCode: 70 },
       { keyCode: 70, ctrlKey: true, shiftKey: true },
       { keyCode: 70, ctrlKey: true, altKey: true },
@@ -158,11 +157,6 @@ describe('the script in every page', () => {
     for (const key of others) {
       expect(one.press(key), JSON.stringify(key)).toEqual({ opened: [], prevented: false })
     }
-  })
-  test('asks for the address field on Ctrl+L and Alt+D nothing in the page took', () => {
-    const one = page()
-    expect(one.press({ keyCode: 76, ctrlKey: true }).opened).toEqual(['orden-address'])
-    expect(one.press({ keyCode: 68, altKey: true }).opened).toEqual(['orden-address'])
   })
   test('asks for a hundred per cent on Ctrl+0 nothing in the page took, row or number pad', () => {
     const one = page()
@@ -265,16 +259,6 @@ describe('an ask', () => {
     answer({ tab: 't1', key: 'previous' }, one)
     await settle()
     expect(called).toEqual([{ command: 'web_find', args: { tab: 't1', term: 'orden', look: 'previous' } }])
-  })
-  test("for the address field is that page's, and a new ask each time", () => {
-    const one = new Page()
-    answer({ tab: 't1', key: 'address' }, one)
-    const first = addressing.asked
-    expect(first?.page).toBe(one)
-    expect(one.find.asked).toBeNull()
-    answer({ tab: 't1', key: 'address' }, one)
-    expect(addressing.asked).not.toBe(first)
-    expect(addressing.asked?.page).toBe(one)
   })
 })
 describe('the bar', () => {
