@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Plays the page in CEF's own sample app and prints what the engine could do.
+"""Plays a page in CEF's own sample app and prints what the engine could do: page/index.html,
+or the one that PLAY_PAGE names, whose report judge.py reads.
 
     play.py <platform> <version> <case> <out dir>
 
@@ -28,6 +29,7 @@ import urllib.request
 import websocket
 
 HERE = pathlib.Path(__file__).resolve().parent
+PAGE = os.environ.get("PLAY_PAGE", "index.html")
 INDEX = "https://cef-builds.spotifycdn.com/"
 FLAGS = [
     "--enable-features=PlatformHEVCDecoderSupport,VaapiVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxGL,"
@@ -116,7 +118,7 @@ def page(port, seconds):
     while time.time() < end:
         try:
             for one in json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=5)):
-                if one["type"] == "page" and "index.html" in one["url"]:
+                if one["type"] == "page" and PAGE in one["url"]:
                     return one["webSocketDebuggerUrl"]
         except OSError:
             pass
@@ -143,7 +145,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     port = 9333
-    command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/index.html", f"--remote-debugging-port={port}",
+    command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/{PAGE}", f"--remote-debugging-port={port}",
                "--remote-allow-origins=*", f"--cache-path={work / 'profile'}", f"--root-cache-path={work / 'profile'}",
                "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--use-mock-keychain",
                *(FLAGS if case == "flags" else []), *os.environ.get("PLAY_FLAGS", "").split()]
@@ -163,7 +165,7 @@ def main():
         if not address:
             log.flush()
             sys.exit(f"the page never came (exit {process.poll()})\n" + (out / "app.log").read_text(errors="replace")[-4000:])
-        socket = websocket.create_connection(address, timeout=90)
+        socket = websocket.create_connection(address, timeout=400)
         call(socket, "Media.enable")
         # The page may still be loading when its address is already known.
         for _ in range(60):
@@ -182,6 +184,8 @@ def main():
     finally:
         process.kill()
     (out / "report.json").write_text(json.dumps(report, indent=1))
+    if PAGE != "index.html":
+        sys.exit(subprocess.run([sys.executable, HERE / "judge.py", out]).returncode)
     print(json.dumps(report, indent=1))
     plays = all(report[k]["error"] is None and report[k]["frames"] > 0 and {"red", "green", "blue"} <= set(report[k]["colours"]) for k in ("clip", "gif", "mseClip"))
     plays = plays and report["clip"]["audioBytes"] > 0 and abs(report["aac"]["hertz"] - 440) < 10

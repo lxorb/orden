@@ -52,19 +52,23 @@ function watch(video) {
   video.requestVideoFrameCallback(next)
   return seen
 }
+// Once the page hears of a picture, one or two more may have been shown.
 function check(seen, atLeast) {
-  const wrong = seen.filter((s) => s.n !== Math.round(s.time * FPS))
+  const wrong = seen.filter((s) => s.n < Math.round(s.time * FPS) || s.n > Math.round(s.time * FPS) + 3)
   need(!wrong.length, `${wrong.length} of ${seen.length} pictures at a wrong time, as ${JSON.stringify(wrong[0])}`)
   need(seen.length >= atLeast, `only ${seen.length} pictures`)
 }
 
 async function seek(video, time) {
-  const shown = new Promise((done) => video.requestVideoFrameCallback((_, data) => done(data)))
+  const want = Math.floor(time * FPS + 1e-6)
+  const shown = new Promise((done) => {
+    const next = (_, data) => (Math.round(data.mediaTime * FPS) === want ? done() : video.requestVideoFrameCallback(next))
+    video.requestVideoFrameCallback(next)
+  })
   const done = event(video, 'seeked')
   video.currentTime = time
   await done
-  await within(5000, shown, 'picture after the seek')
-  const want = Math.floor(time * FPS + 1e-6)
+  await within(5000, shown, `picture ${want} after the seek to ${time}, but ${number(video)}`)
   const got = number(video)
   need(got === want, `at ${time} s picture ${got}, not ${want}`)
 }

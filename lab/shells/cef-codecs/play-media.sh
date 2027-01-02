@@ -8,7 +8,7 @@ ff() { ffmpeg -hide_banner -loglevel error -y "$@"; }
 pictures() { echo "color=black:s=$1:r=30:d=12,format=yuv420p,geq=lum='16+219*mod(floor(N/pow(2,floor(X*10/W))),2)':cb=128:cr=128"; }
 tones=(-f lavfi -i "aevalsrc=0.8*sin(2*PI*1000*t)*lt(mod(t\,1)\,0.02)|0.8*sin(2*PI*1000*t)*lt(mod(t\,1)\,0.02):s=48000:d=12")
 x264=(-c:v libx264 -profile:v high -g 60 -keyint_min 60 -sc_threshold 0 -bf 3 -crf 20)
-pieces=(-movflags +frag_keyframe+empty_moov+default_base_moof)
+pieces=(-movflags +frag_keyframe+empty_moov+default_base_moof+negative_cts_offsets)
 
 ff -f lavfi -i "$(pictures 320x180)" "${tones[@]}" "${x264[@]}" -c:a aac -b:a 128k -movflags +faststart count.mp4
 ff -i count.mp4 -an -c copy "${pieces[@]}" low.mp4

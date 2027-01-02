@@ -80,7 +80,7 @@ code, text, got = run(clip, "4")
 say(code == 0 and got == (samples / "high.mp4.seek.raw").read_bytes(), "high.mp4 from 4 s", f"{len(got)} bytes; {text.strip().splitlines()[-1]}")
 for threads in ("1", "2", "3", "4", "6", "8"):
     code, text, _ = run(samples / "hd.mp4", "0", "whole", threads)
-    frames, seconds = re.search(r"end frames (\d+) .*seconds ([\d.]+)", text).groups()
+    frames, seconds = re.findall(r"end frames (\d+) .*seconds ([\d.]+)", text + "\nend frames 0 seconds 1")[0]
     say(code == 0 and frames == "300", f"1080p, {threads} threads", f"{int(frames) / float(seconds):.0f} pictures a second")
 print(f"\n{bad} bad")
 sys.exit(bad > 0)

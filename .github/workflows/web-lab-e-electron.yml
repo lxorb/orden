@@ -6,7 +6,7 @@ on:
   push:
     branches: [web-lab-e]
     paths:
-      - "lab/shells/electron-system-codecs/main.cjs"
+      - "lab/shells/electron-system-codecs/linux/**"
 
 permissions:
   contents: read

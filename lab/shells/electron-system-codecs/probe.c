@@ -13,6 +13,18 @@
 #include "libavutil/time.h"
 
 static FILE *out;
+
+// Chromium's FFmpeg opens no files itself.
+static int read_file(void *file, uint8_t *to, int size) {
+  int got = (int)fread(to, 1, size, file);
+  return got ? got : AVERROR_EOF;
+}
+static int64_t seek_file(void *file, int64_t to, int how) {
+  if (how == AVSEEK_SIZE)
+    return -1;
+  return fseek(file, (long)to, how) ? -1 : ftell(file);
+}
+
 static int frames, packets, errors;
 
 static void write_frame(const AVCodecContext *c, const AVFrame *f) {
@@ -51,7 +63,12 @@ int main(int count, char **arguments) {
   AVFormatContext *file = NULL;
   double from = count > 3 ? atof(arguments[3]) : 0;
   int broken = count > 4 && !strcmp(arguments[4], "broken");
-  if (count < 3 || avformat_open_input(&file, arguments[1], NULL, NULL) < 0 || avformat_find_stream_info(file, NULL) < 0)
+  FILE *in = count < 3 ? NULL : fopen(arguments[1], "rb");
+  if (!in)
+    return printf("no file\n"), 2;
+  file = avformat_alloc_context();
+  file->pb = avio_alloc_context(av_malloc(65536), 65536, 0, in, read_file, NULL, seek_file);
+  if (avformat_open_input(&file, arguments[1], NULL, NULL) < 0 || avformat_find_stream_info(file, NULL) < 0)
     return printf("cannot open\n"), 2;
   AVStream *stream = file->streams[0];
   for (unsigned i = 1; i < file->nb_streams; i++)
