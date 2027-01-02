@@ -51,7 +51,7 @@ EDITS = [
     (
         READER + ".h",
         "  uint64_t last_submit_hit_test_region_list_index_ = 0;\n",
-        "",
+        "  uint64_t last_submitted_ = 0;\n",
     ),
     (
         READER + ".cc",
@@ -65,7 +65,37 @@ EDITS = [
         "  }\n"
         "\n"
         "  last_submit_hit_test_region_list_index_ = submit_hit_test_region_list_index;\n",
+        "  const uint64_t submitted =\n"
+        "      hit_test_manager_->submit_hit_test_region_list_index();\n"
+        "  const bool by_count = base::FeatureList::IsEnabled(kHitTestByCount);\n"
+        "  TRACE_EVENT(TRACE_DISABLED_BY_DEFAULT(\"viz.hit_testing_flow\"),\n"
+        "              \"HitTestAggregator::Aggregate\", \"submitted\", submitted, \"read\",\n"
+        "              last_submitted_, \"by_count\", by_count);\n"
+        "  if (by_count && submitted == last_submitted_) {\n"
+        "    return;\n"
+        "  }\n"
+        "  last_submitted_ = submitted;\n"
         "  const std::vector<AggregatedHitTestRegion> sent = std::move(hit_test_data_);\n",
+    ),
+    (
+        READER + ".cc",
+        "namespace viz {\n\nHitTestAggregator::HitTestAggregator(\n",
+        "namespace viz {\n\n"
+        "BASE_FEATURE(kHitTestByCount, base::FEATURE_DISABLED_BY_DEFAULT);\n\n"
+        "HitTestAggregator::HitTestAggregator(\n",
+    ),
+    (
+        READER + ".cc",
+        '#include "base/feature.h"\n',
+        '#include "base/feature.h"\n#include "base/feature_list.h"\n',
+    ),
+    (
+        "components/viz/service/frame_sinks/frame_sink_manager_impl.cc",
+        "void FrameSinkManagerImpl::AggregatedFrameSinksChanged() {\n",
+        "void FrameSinkManagerImpl::AggregatedFrameSinksChanged() {\n"
+        "  TRACE_EVENT_INSTANT(TRACE_DISABLED_BY_DEFAULT(\"viz.hit_testing_flow\"),\n"
+        "                      \"AggregatedFrameSinksChanged\", \"submitted\",\n"
+        "                      hit_test_manager_.submit_hit_test_region_list_index());\n",
     ),
     (
         READER + ".cc",
