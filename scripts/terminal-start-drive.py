@@ -9,12 +9,22 @@ import time
 from collections.abc import Callable
 from typing import Any
 from fresh_app import ended, places
-from native_app import SHELL_ROWS, App, Driven, at_prompt, quit_as_a_person, run, shells_ended, waited
+from native_app import SHELL_ROWS, App, Driven, Hand, at_prompt, box, keyed, middle, quit_as_a_person, run, shells_ended, to_screen, waited
 
 WINDOWS = sys.platform == "win32"
 SHELLS = {"posix": os.environ.get("SHELL") or "/bin/bash", "powershell": "powershell", "cmd": "cmd"}
 AT_ONCE = 6
 COLD = 120
+ACCOUNT = {
+    "accounts": [{"id": "probe", "kind": "compatible", "name": "Probe", "baseUrl": "http://127.0.0.1:9", "model": "probe"}],
+    "active": {"probe": "probe"},
+    "defaultVendor": "probe",
+    "uses": {},
+}
+FIELD = b"""<!doctype html><title>field</title><style>textarea { position: fixed; inset: 0; width: 100%; height: 100% }</style>
+<textarea onfocus="say('focused')" oninput="say('typed')"></textarea>
+<script>const say = (kind) => fetch('/said', { method: 'POST', body: JSON.stringify({ kind }) })</script>"""
+ON = "const at = document.activeElement; const field = document.querySelector('.quick textarea');"
 MULTIPLEXERS = {"tmux", "screen", "byobu", "zellij"}
 COUNTS = """import itertools, sys, time
 for at in itertools.count(1):
@@ -95,6 +105,44 @@ def at_once(app: App, shell: str, folder: pathlib.Path, lap: int) -> None:
         time.sleep(0.2)
     for one, tab in enumerate(tabs):
         check(prompted(app, tab) is not None, f"{lap}.3 {shell}: terminal {one + 1} of {AT_ONCE} opened one after another sits at its prompt ({rows(app)})")
+def asked_over(app: Driven, shell: str, folder: pathlib.Path) -> None:
+    app.eval(
+        "const { stamp } = await orden.invoke('ai_accounts_read');"
+        f" await orden.invoke('ai_accounts_write', {{ text: {json.dumps(json.dumps(ACCOUNT))}, stamp }}); return true"
+    )
+    site = app.site(FIELD)
+    keyed(app.process.pid, app)
+    hand, twice = Hand(), "Meta_L" if sys.platform == "darwin" else "Control_L"
+    def asks(what: str, place: dict[str, float], clicked: Callable[[], object], returned: Callable[[], object]) -> None:
+        hand.click(*to_screen(app)(*middle(place)))
+        check(bool(clicked()), f"{what} has the keyboard once it is clicked")
+        for lap in ("first", "second"):
+            hand.tap(twice)
+            hand.tap(twice)
+            app.until(f"{ON} return field !== null || null", 15)
+            hand.tap("q")
+            heard = app.until(f"{ON} return (field?.value === 'q' && at === field) || null", 5)
+            said = app.eval(f"{ON} return [field?.value, at?.className]")
+            check(bool(heard), f"{twice} twice over {what}, the {lap} time, opens the question with the caret in it ({said})")
+            hand.tap("Escape")
+            app.until(f"{ON} return field === null || null", 5)
+            check(bool(returned()), f"{what} has the keyboard once the {lap} question is closed")
+    def page_hears() -> bool:
+        since = len(site.said)
+        hand.tap("z")
+        return site.heard("typed", since)
+    prompted(app, opened(app, shell, folder, "start-asked"))
+    shown = app.eval(
+        "const box = [...document.querySelectorAll('.xterm')].find((one) => one.offsetParent !== null).getBoundingClientRect();"
+        " return { x: box.x, y: box.y, width: box.width, height: box.height }"
+    )
+    def terminal_has() -> object:
+        return app.until(f"{ON} return at?.matches('.xterm-helper-textarea') || null", 5)
+    asks("a terminal", shown, terminal_has, terminal_has)
+    page = app.opened(site.url)
+    asks("a page", box(app, page), lambda: site.heard("focused"), page_hears)
+    app.eval(f"orden.workspace.close({json.dumps(page)}, false); return true")
+    closed(app)
 def last_count(app: App) -> int | None:
     said = app.eval(SHELL_ROWS)
     if not isinstance(said, list) or any(str(one).startswith("Restored ") for one in said):
@@ -220,6 +268,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
             unread(app, shell, folder, lap)
             at_once(app, shell, folder, lap)
             closed(app)
+    if args.setup is None:
+        asked_over(app, shells[0], folder)
     ended(app.process, gentle=True)
     for how in ("quit", "forced") if args.setup is None else ("update",):
         kept(app, shells[0], folder, how, args.setup)

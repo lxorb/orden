@@ -16,10 +16,11 @@ enum Key {
     ShiftShift,
     CtrlCtrl,
     AltAlt,
+    MetaMeta,
     Install,
     Escape,
 }
-const KEYS: [(&str, Key); 9] = [
+const KEYS: [(&str, Key); 10] = [
     ("orden-find", Key::Find),
     ("orden-find-next", Key::Next),
     ("orden-find-previous", Key::Previous),
@@ -27,6 +28,7 @@ const KEYS: [(&str, Key); 9] = [
     ("orden-twice-shift", Key::ShiftShift),
     ("orden-twice-ctrl", Key::CtrlCtrl),
     ("orden-twice-alt", Key::AltAlt),
+    ("orden-twice-meta", Key::MetaMeta),
     ("orden-install-extension", Key::Install),
     ("orden-escape", Key::Escape),
 ];
@@ -332,7 +334,7 @@ pub const SCRIPT: &str = r"(function () {
   }, true)
 
   var within = 350
-  var twice = { Shift: 'orden-twice-shift', Control: 'orden-twice-ctrl', Alt: 'orden-twice-alt' }
+  var twice = { Shift: 'orden-twice-shift', Control: 'orden-twice-ctrl', Alt: 'orden-twice-alt', Meta: 'orden-twice-meta' }
   var down = null
   var tap = null
   var asking = null
@@ -342,7 +344,7 @@ pub const SCRIPT: &str = r"(function () {
   }
   function alone(event, key) {
     return (key === 'Shift' || !event.shiftKey) && (key === 'Control' || !event.ctrlKey) &&
-      (key === 'Alt' || !event.altKey) && !event.metaKey
+      (key === 'Alt' || !event.altKey) && (key === 'Meta' || !event.metaKey)
   }
   addEventListener('keydown', function (event) {
     if (!event.isTrusted || event.repeat) return

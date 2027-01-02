@@ -18,6 +18,9 @@ export function answer({ tab, key }: Passed, page: Page): void {
     case 'alt-alt':
       heard('Alt')
       return
+    case 'meta-meta':
+      heard('Meta')
+      return
     case 'address':
       addressing.asked = { page }
       return
