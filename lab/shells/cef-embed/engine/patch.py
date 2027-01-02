@@ -6,6 +6,7 @@ embed   A browser may show other browsers in <embed> elements (cef_surface_embed
 pinch   A pinch enlarges the page and not the interface (pinch.patch: Chromium's own
         aa70c8bd8e2d, 4c966c02a239 and 5a1a000c5cbf of October 2026 without their tests).
 scale   A transform on the element or a parent scales the page and does not resize it.
+view    The hidden window of an embedded page does not hold the page as well.
 focus   An element that loses the focus to nothing takes the keys back from its page (Chromium's TODO 508638062).
 """
 import pathlib
@@ -24,6 +25,7 @@ CONNECTOR = "content/public/browser/surface_embed_connector.h"
 CONNECTOR_IMPL = "content/browser/surface_embed/surface_embed_connector_impl"
 HOST = "components/surface_embed/browser/surface_embed_host.cc"
 RENDERER = "cef/libcef/renderer/chrome/chrome_content_renderer_client_cef"
+VIEW = "chrome/browser/ui/views/frame/contents_web_view.cc"
 
 FILES = {
     "cef_surface_embed.h": "cef/include/cef_surface_embed.h",
@@ -32,6 +34,23 @@ FILES = {
 }
 
 EDITS = [
+    (
+        VIEW,
+        "void ContentsWebView::SetWebContents(content::WebContents* web_contents) {\n",
+        "void ContentsWebView::SetWebContents(content::WebContents* web_contents) {\n"
+        "  // A page that others may embed is shown by them and never by this view.\n"
+        "  if (web_contents &&\n"
+        "      surface_embed::SurfaceEmbedHandle::FromWebContents(web_contents)) {\n"
+        "    web_contents = nullptr;\n"
+        "  }\n",
+    ),
+    (
+        VIEW,
+        '#include "chrome/browser/ui/views/frame/contents_web_view.h"\n',
+        '#include "chrome/browser/ui/views/frame/contents_web_view.h"\n'
+        "\n"
+        '#include "components/surface_embed/browser/surface_embed_handle.h"\n',
+    ),
     (
         CONTAINER,
         "  virtual gfx::Point LocalToRootFramePoint(const gfx::Point&) = 0;\n",

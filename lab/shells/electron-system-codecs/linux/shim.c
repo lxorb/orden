@@ -5,7 +5,7 @@
 // Compiled with the headers of Electron's FFmpeg. See memory.c for the libraries it loads.
 #define SYSTEM_LIBRARY "libsystemcodec.so."
 #define SYSTEM_FLAGS RTLD_DEEPBIND
-#include "systemdec.c"
+#include "../decoders/systemdec.c"
 
 #define EXPORT __attribute__((visibility("default")))
 

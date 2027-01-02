@@ -1,7 +1,7 @@
 name: web-lab-e CEF for one platform
 
 # Builds the CEF minimal distribution of one platform with the proprietary
-# codecs. Called by web-lab-e-build.yml once per platform.
+# codecs. Called by web-lab-e-engine.yml once per platform.
 #
 # From https://github.com/monorepo-labs/dray-cef, itself from
 # https://github.com/KodeinKoders/BoCEFwPC (MIT, see lab/shells/cef-codecs/build/LICENSE).
@@ -11,7 +11,7 @@ name: web-lab-e CEF for one platform
 # five hours, packs the whole tree (sources, toolchains, the half-built output)
 # into an artifact, and the next one unpacks it and lets ninja carry on where it
 # stopped. The job that finishes checks the codecs, makes the distribution and
-# uploads it as the artifact cef-distrib-<platform>; the jobs after it are
+# uploads it as the artifact cef-<platform>-<key>; the jobs after it are
 # skipped. The work itself is in scripts/cef-build.sh.
 #
 # The job that finishes also saves its objects (cef-objects-<platform>-<branch>,
@@ -27,6 +27,8 @@ on:
     inputs:
       platform: { type: string, required: true }
       runner: { type: string, required: true }
+      # The hash of what the engine is made from, for the name of its archive.
+      key: { type: string, required: true }
       cef_version: { type: string, default: "" }
       gn_defines: { type: string, default: "" }
       pgo: { type: boolean, default: true }
@@ -162,7 +164,7 @@ jobs:
         if: steps.build.outputs.status == 'finished'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: cef-distrib-${{ inputs.platform }}
+          name: cef-${{ inputs.platform }}-${{ inputs.key }}
           path: ${{ runner.temp }}/cef-distrib/
           if-no-files-found: error
           retention-days: 30

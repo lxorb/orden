@@ -275,6 +275,7 @@ patched_targets() {
   files="content/browser/surface_embed/surface_embed_connector_impl.cc
     components/surface_embed/browser/surface_embed_host.cc
     components/surface_embed/renderer/surface_embed_web_plugin.cc
+    chrome/browser/ui/views/frame/contents_web_view.cc
     cef/libcef/browser/surface_embed.cc
     cef/libcef/browser/chrome/chrome_content_browser_client_cef.cc
     cef/libcef/renderer/chrome/chrome_content_renderer_client_cef.cc"

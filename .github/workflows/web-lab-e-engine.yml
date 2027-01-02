@@ -1,0 +1,68 @@
+name: web-lab-e engine
+
+# Builds the engine from source for each platform whose archive of these sources is not there
+# yet (lab/shells/cef-codecs/build/plan.sh). On GitHub's free runners: a platform is a chain of
+# jobs of its own, and the result is the artifact cef-<platform>-<key>. At most four runners
+# and one Mac at once, as all of the repository shares twenty.
+on:
+  push:
+    branches: [web-lab-e]
+    paths: ["lab/shells/cef-codecs/build/platforms.txt"]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { contents: read, actions: read }
+    outputs:
+      key: ${{ steps.plan.outputs.key }}
+      others: ${{ steps.plan.outputs.others }}
+      macs: ${{ steps.plan.outputs.macs }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          read -ra platforms < lab/shells/cef-codecs/build/platforms.txt
+          bash lab/shells/cef-codecs/build/plan.sh "${platforms[@]}" | tee -a "$GITHUB_OUTPUT"
+
+  others:
+    needs: plan
+    if: needs.plan.outputs.others != '[]'
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.others) }}
+    permissions: { contents: read, actions: write } # deleting what the next job unpacked
+    concurrency: engine-${{ matrix.platform }}
+    uses: ./.github/workflows/web-lab-e-build-platform.yml
+    with:
+      platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
+      key: ${{ needs.plan.outputs.key }}
+      variables: CEF_DECODERS=system
+
+  macs:
+    needs: plan
+    if: needs.plan.outputs.macs != '[]'
+    name: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.macs) }}
+    permissions: { contents: read, actions: write }
+    concurrency: engine-${{ matrix.platform }}
+    uses: ./.github/workflows/web-lab-e-build-platform.yml
+    with:
+      platform: ${{ matrix.platform }}
+      runner: ${{ matrix.runner }}
+      key: ${{ needs.plan.outputs.key }}
+      variables: CEF_DECODERS=system

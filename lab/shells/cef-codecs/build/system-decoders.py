@@ -102,7 +102,7 @@ bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {
     )],
 }
 
-SYSTEMDEC = pathlib.Path(__file__).parents[2] / "electron-system-codecs/linux/systemdec.c"
+SYSTEMDEC = pathlib.Path(__file__).parents[2] / "electron-system-codecs/decoders/systemdec.c"
 LIST = "    &ff_libopus_decoder,\n"
 for cpu in ("x64", "arm64"):
     EDITS[f"third_party/ffmpeg/chromium/config/Chromium/linux/{cpu}/libavcodec/codec_list.c"] = [
