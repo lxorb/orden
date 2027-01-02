@@ -1576,11 +1576,24 @@ describe('a chat started outside the panel', () => {
   test('draws two watched chats at once, each as it goes on', async () => {
     const chat = await opened()
     const started = [chat.startHere('One', [], none), chat.startHere('Two', [], none)] as const
-    for (const { thread } of started) chat.watch(thread)
+    const [unwatch] = started.map(({ thread }) => chat.watch(thread))
     for (const { ended } of started) await ended
     for (const { thread } of started) await waitFor(() => expect(chat.watched[thread.id]?.turns.length).toBe(2))
-    chat.unwatch(started[0].thread)
+    unwatch?.()
     expect(Object.keys(chat.watched)).toEqual([started[1].thread.id])
+  })
+  test('is watched until the last who watches it lets go, each for itself alone', async () => {
+    const chat = await opened()
+    const { thread, ended } = chat.startHere('One', [], none)
+    const first = chat.watch(thread)
+    await ended
+    const second = chat.peek(thread.id)
+    await settled()
+    second()
+    second()
+    expect(Object.keys(chat.watched)).toEqual([thread.id])
+    first()
+    expect(Object.keys(chat.watched)).toEqual([])
   })
 })
 describe('a running chat', () => {
@@ -1735,14 +1748,13 @@ describe('a chat not written yet', () => {
     await waitFor(() => expect(chat.head).not.toBeNull())
     answers('Herons fish.')
     const { thread, ended } = chat.startHere('What do herons eat?', [], none)
-    chat.watch(thread)
-    return { chat, thread, id: thread.id, ended }
+    return { chat, thread, id: thread.id, ended, unwatch: chat.watch(thread) }
   }
   test('opens, is listed, named and read as it is, and is let go of once written', async () => {
     const go = slowly('write')
-    const { chat, thread, id, ended } = await quickly()
+    const { chat, thread, id, ended, unwatch } = await quickly()
     await rests(chat)
-    chat.unwatch(thread)
+    unwatch()
     await chat.openThread(id)
     expect(chat.thread).toBe(thread)
     chat.newThread()
@@ -1801,10 +1813,10 @@ describe('a chat not written yet', () => {
     await sends('Hello')
   })
   test('stays while the disk refuses it, and is written and let go of when the disk takes it', async () => {
-    const { chat, thread, id, ended } = await quickly()
+    const { chat, id, ended, unwatch } = await quickly()
     refusing.write = true
     await ended
-    chat.unwatch(thread)
+    unwatch()
     await chat.openThread(id)
     expect(says(chat.thread)).toContain('Herons fish.')
     chat.newThread()

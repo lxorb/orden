@@ -1,6 +1,7 @@
 <script lang="ts">
   import { type Snippet, untrack } from 'svelte'
   import { whenQuiet } from '../../platform/src/api'
+  import { hear } from '../../ui-kit/src/api'
 
   interface Sides {
     before: string | null
@@ -19,6 +20,7 @@
   let here = $state<HTMLElement>()
   let width = $state(0)
   let pressed = $state(false)
+  let fingers = 0
   let swipe = $state.raw<{ id: string; sides: Sides; to: 'before' | 'after' } | null>(null)
   const quiet = whenQuiet(() => void rested(), LEFT_ALONE)
   const now = $derived.by((): Sides => {
@@ -44,7 +46,15 @@
     const by = off()
     const to = by < 0 ? 'before' : 'after'
     if (Math.abs(by) > 1 && swipe?.to !== to) swipe = { id, sides, to }
-    if (box && !('onscrollend' in box)) quiet()
+    stillAsked()
+  }
+  function stillAsked() {
+    if (box && !('onscrollend' in box) && !fingers) quiet()
+  }
+  function touched({ touches }: TouchEvent) {
+    fingers = touches.length
+    quiet.cancel()
+    stillAsked()
   }
   function pointed({ pointerType, buttons }: PointerEvent) {
     pressed = pointerType === 'mouse' && buttons !== 0
@@ -95,6 +105,8 @@
   bind:this={box}
   bind:clientWidth={width}
   {onscroll}
+  {@attach (node: HTMLElement) =>
+    hear(node, { touchstart: touched, touchend: touched, touchcancel: touched }, { passive: true })}
   onscrollend={() => void rested()}
 >
   {@render beside('before')}
