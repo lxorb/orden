@@ -1,6 +1,6 @@
 <script lang="ts">
   import { deliver } from '../../files-out/src/api'
-  import { Segmented } from '../../ui-controls/src/api'
+  import { Segmented, Setting } from '../../ui-controls/src/api'
   import { pass } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
   import { secret } from './secret'
@@ -37,51 +37,40 @@
 
 <form class="orden-box" onsubmit={exported}>
   <p class="orden-quiet">Only the vaults you own are exported. A vault shared with you stays with its owner.</p>
-  <Segmented
-    label="Format"
-    options={(Object.keys(FORMATS) as Format[]).map((one) => ({ value: one, label: FORMATS[one] }))}
-    value={format}
-    onpick={(one: Format) => (format = one)}
-  />
+  <Setting label="Format">
+    <Segmented
+      label="Format"
+      options={(Object.keys(FORMATS) as Format[]).map((one) => ({ value: one, label: FORMATS[one] }))}
+      value={format}
+      onpick={(one: Format) => (format = one)}
+    />
+  </Setting>
   {#if format === 'sealed'}
-    <input
-      class="orden-field is-value"
-      {...secret('Passphrase for the file', 'new-password')}
-      bind:value={passphrase}
-    />
-    <input
-      class="orden-field is-value"
-      {...secret('Type it again', 'new-password')}
-      aria-invalid={again !== '' && again !== passphrase}
-      bind:value={again}
-    />
+    <div class="orden-setting">
+      <input class="orden-field" {...secret('Passphrase for the file', 'new-password')} bind:value={passphrase} />
+    </div>
+    <div class="orden-setting">
+      <input
+        class="orden-field"
+        {...secret('Type it again', 'new-password')}
+        aria-invalid={again !== '' && again !== passphrase}
+        bind:value={again}
+      />
+    </div>
   {:else}
-    <p class="warn">This file is not encrypted. Anyone who has it can read every password.</p>
+    <Setting label="This file is not encrypted." note="Anyone who has it can read every password." />
   {/if}
-  <input
-    class="orden-field is-value"
-    {...secret('Pass password', 'current-password')}
-    bind:value={password}
-    oninput={() => (doing.wrong = '')}
-  />
+  <div class="orden-setting">
+    <input
+      class="orden-field"
+      {...secret('Pass password', 'current-password')}
+      bind:value={password}
+      oninput={() => (doing.wrong = '')}
+    />
+  </div>
   {#if doing.wrong}<p class="orden-wrong" role="alert">{doing.wrong}</p>{/if}
   {#if saved}<p class="orden-quiet" role="status">{saved}</p>{/if}
   <div class="orden-acts">
     <button class="orden-button" type="submit" disabled={!ready || doing.busy} aria-busy={doing.busy}>Export</button>
   </div>
 </form>
-
-<style>
-  form {
-    gap: var(--space-3);
-    padding-block: var(--space-3);
-  }
-  .warn {
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: color-mix(in srgb, var(--callout-warning) 14%, transparent);
-    font-size: var(--text-sm);
-    color: var(--text-strong);
-  }
-</style>

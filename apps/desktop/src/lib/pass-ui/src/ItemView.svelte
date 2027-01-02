@@ -365,11 +365,9 @@
   .qr {
     display: grid;
     place-items: center;
-    padding: var(--space-3);
     --qr-size: 180px;
   }
   .note {
-    padding-block: var(--space-1) var(--space-3);
     font-size: var(--text-row);
     color: var(--text);
     overflow-wrap: anywhere;

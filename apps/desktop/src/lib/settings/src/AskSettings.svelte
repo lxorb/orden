@@ -64,37 +64,37 @@
   }
 </script>
 
-<div class="asker">
+<div class="orden-part">
   <button class="orden-setting ask" disabled={busy} onclick={() => void ask()}>
     <svg class="spark" viewBox="0 0 13 13" aria-hidden="true"><path d={SPARK} /></svg>
     <span class="name">Ask AI “{said}”</span>
   </button>
 
   {#if busy}
-    <p class="note orden-quiet" transition:slide={{ duration: dur(140) }}>Looking</p>
+    <p class="orden-quiet" transition:slide={{ duration: dur(140) }}>Looking</p>
   {:else if unready}
-    <p class="note orden-quiet" transition:slide={{ duration: dur(140) }}>
+    <p class="orden-quiet" transition:slide={{ duration: dur(140) }}>
       Add an AI provider first.
       <button class="orden-text is-link" onclick={() => ongo('ai', '')}>Settings › AI</button>
     </p>
   {/if}
   {#if trouble}
-    <p class="note bad orden-quiet">{trouble}</p>
+    <p class="orden-wrong">{trouble}</p>
   {/if}
 
   {#if answer}
-    <div class="answer" transition:slide={{ duration: dur(160) }}>
+    <div class="orden-part" transition:slide={{ duration: dur(160) }}>
       {#if answer.say}
         <p class="said" dir="auto">{answer.say}</p>
       {/if}
       {#each answer.show as offer (offer.id)}
-        <button class="orden-setting row" onclick={() => ongo(offer.section, offer.label)}>
+        <button class="orden-setting" onclick={() => ongo(offer.section, offer.label)}>
           <span class="name">{offer.label}<small>{offer.where}</small></span>
           <svg class="chevron orden-mirror" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" /></svg>
         </button>
       {/each}
       {#each answer.changes as one (one.offer.id)}
-        <div class="row change">
+        <div class="orden-setting">
           <span class="name">{one.offer.label}<small>{one.from} → {one.shown}</small></span>
           {#if made(one)}
             <span class="done">Changed</span>
@@ -111,11 +111,6 @@
 </div>
 
 <style>
-  .asker {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
   .ask {
     color: var(--accent-word);
   }
@@ -126,53 +121,12 @@
     fill: currentColor;
     stroke: none;
   }
-  .note {
-    font-family: var(--font-ui);
-  }
-  .note.bad {
-    color: var(--danger-word);
-  }
-  .answer {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-lg);
-  }
   .said {
-    margin: 0 0 var(--space-1);
+    margin: 0;
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     line-height: 1.5;
     color: var(--text-strong);
-  }
-  .row {
-    display: flex;
-    flex-wrap: nowrap;
-    align-items: center;
-    gap: var(--space-2);
-    width: 100%;
-    min-height: 38px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    text-align: start;
-    cursor: default;
-  }
-  .row .name {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .row small {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-xs);
   }
   .chevron {
     width: 14px;
