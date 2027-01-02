@@ -304,7 +304,7 @@ test('the list names each session as its tab is named, and says the rest only wh
   await vi.waitFor(() => expect(place.querySelectorAll('.session')).toHaveLength(5))
   const rows = [...place.querySelectorAll('.session')].map((row) => [
     row.textContent.replace(/\s+/g, ' ').trim(),
-    row.querySelector('.dot')?.getAttribute('aria-label') ?? null,
+    row.querySelector('[role=img]')?.getAttribute('aria-label') ?? null,
     row.querySelector<HTMLElement>('.open')?.title,
   ])
   expect(rows).toEqual([
