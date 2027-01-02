@@ -101,11 +101,11 @@ describe('the unread mark', () => {
 })
 describe('a reply drafted for a chat', () => {
   test('sends nothing while no module lends the chats', async () => {
-    const { draftReply } = await chatReplies()
+    const { askReply } = await chatReplies()
     const sent: string[] = []
     const panel = { send: (text: string) => void sent.push(text) } as Partial<Panel> as Panel
-    const thread = { id: 't1', turns: [] } as unknown as Parameters<typeof draftReply>[1]
-    await expect(draftReply(panel, thread, 'c1', 'say yes')).resolves.toBe(false)
+    const thread = { id: 't1', turns: [] } as unknown as Parameters<typeof askReply>[1]
+    await expect(askReply(panel, thread, 'c1', 'say yes')).resolves.toBe(false)
     expect(sent).toEqual([])
   })
 })

@@ -83,6 +83,7 @@ function fakePanel(thread: Thread) {
     voice: log('voice'),
     touched: log('touched'),
     line: log('line'),
+    commandedIn: () => () => undefined,
     adopt: log('adopt'),
     alone: () => Promise.resolve(),
     fill: log('fill'),

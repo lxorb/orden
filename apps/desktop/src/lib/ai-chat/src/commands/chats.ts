@@ -1,9 +1,11 @@
-import { type ChatsPort, portOf } from '@orden/contracts'
+import { type ChatsPort, portOf, unawaited } from '@orden/contracts'
 import { chatsOn } from '../../../gates/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { ai, type Thread } from '../../../ai-providers/src/api'
-import type { Panel } from './types'
+import { message } from '../../../ui-kit/src/api'
+import type { Attached, Ended, Panel } from './types'
 
+export const NO_ANSWER = 'The model did not answer.'
 const MOST_CHATS = 8
 const CATCHUP = [
   'Catch me up on the attached chats.',
@@ -20,27 +22,33 @@ function chatsPort(): ChatsPort | null {
   const port = portOf('chats')
   return port.ok ? port.value : null
 }
-async function askReply(
+function asks(
+  panel: Panel,
+  thread: Thread,
+  text: string,
+  parts: Attached[],
+  then?: (ended: Ended) => Promise<void>,
+): void {
+  const answered = panel.turn(thread, text, undefined, parts).then(then)
+  unawaited(answered.catch((error: unknown) => panel.line(thread, message(error, NO_ANSWER))))
+}
+export async function askReply(
   panel: Panel,
   thread: Thread,
   chat: string,
   wishes: string,
   parent?: string,
-): Promise<{ drafted: Promise<boolean> } | null> {
+): Promise<boolean> {
   const chats = chatsPort()
-  if (!chats) return null
+  if (!chats) return false
   const part = await chats.part(chat, 'unread-or-newest')
   const asked = wishes.trim() ? `${wishes.trim()}\n\n${REPLY}` : `Write my reply. ${REPLY}`
-  const drafted = panel.turn(thread, asked, undefined, part ? [part] : []).then(async ({ turn }) => {
+  asks(panel, thread, asked, part ? [part] : [], async ({ turn }) => {
     const texts = (turn?.parts ?? []).flatMap((one) => (one.kind === 'text' ? [one.text.trim()] : []))
     const answer = texts.filter(Boolean).at(-1)
     if (answer) await chats.offer(chat, answer, parent)
-    return !!answer
   })
-  return { drafted }
-}
-export async function draftReply(...asked: Parameters<typeof askReply>): Promise<boolean> {
-  return (await (await askReply(...asked))?.drafted) ?? false
+  return true
 }
 const whereOn =
   (run: (panel: Panel, thread: Thread, args: string, chats: ChatsPort | null) => Promise<unknown>) =>
@@ -51,7 +59,7 @@ const whereOn =
 export const reply = whereOn(async (panel, thread, args, chats) => {
   const tab = workspace.active
   const chat = tab?.kind === 'channel' && tab.path ? await chats?.chatAt(tab.path) : null
-  if (chat) await draftReply(panel, thread, chat, args)
+  if (chat) await askReply(panel, thread, chat, args)
   else panel.line(thread, 'Open a chat first')
 })
 export const catchup = whereOn(async (panel, thread, args, chats) => {
@@ -61,7 +69,7 @@ export const catchup = whereOn(async (panel, thread, args, chats) => {
     .filter((one) => (named ? one.name?.toLowerCase() === named : one.unread > 0 || one.mentions > 0))
     .slice(0, MOST_CHATS)
   const parts = (await Promise.all(wanted.map((one) => chats.part(one.id, 'unread')))).filter((one) => one !== null)
-  if (parts.length) await panel.turn(thread, CATCHUP, undefined, parts)
+  if (parts.length) asks(panel, thread, CATCHUP, parts)
   else panel.line(thread, 'Nothing unread')
 })
 export async function askOrden(chat: string, question: string, parent?: string): Promise<boolean> {
@@ -71,5 +79,5 @@ export async function askOrden(chat: string, question: string, parent?: string):
   ])
   revealChat()
   const thread = panel.ensure()
-  return (await askReply(panel, thread, chat, question, parent)) !== null && ai.provider(thread.provider) !== null
+  return (await askReply(panel, thread, chat, question, parent)) && ai.provider(thread.provider) !== null
 }
