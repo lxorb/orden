@@ -30,8 +30,10 @@ test.each(syntaxBroken)('the law $name is heard over $code', ({ name, code }) =>
         path,
       )
       .map((one) => one.ruleId ?? one.message)
-  expect(heard('a.ts', code)).toEqual([`orden/${name}`])
-  expect(heard('A.svelte', `<script lang="ts">\n${code}\n</script>\n`)).toEqual([`orden/${name}`])
+  const markup = code.startsWith('<')
+  if (!markup) expect(heard('a.ts', code)).toEqual([`orden/${name}`])
+  const inside = markup ? code : `<script lang="ts">\n${code}\n</script>\n`
+  expect(heard('A.svelte', inside)).toEqual([`orden/${name}`])
 })
 test('every law is on for the files it names, whatever other laws the same files have', async () => {
   const eslint = new ESLint({ cwd: ROOT })

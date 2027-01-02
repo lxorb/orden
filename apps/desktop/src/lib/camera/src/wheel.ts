@@ -5,6 +5,10 @@ import { wheelEase } from './motion'
 const QUIET = 120
 type Wheeled = Pick<WheelEvent, 'deltaX' | 'deltaY' | 'deltaMode' | 'ctrlKey' | 'metaKey' | 'timeStamp'>
 type Does = { does: 'zoom'; by: number; ease: number } | { does: 'pan'; x: number; y: number; misread: boolean }
+let keyed = false
+function keys(event: Event): void {
+  keyed = event instanceof KeyboardEvent && (event.ctrlKey || event.metaKey)
+}
 export class WheelGesture {
   private zooms = false
   private pinch = false
@@ -15,9 +19,9 @@ export class WheelGesture {
     private readonly scrolls: 'zoom' | 'pan' | 'engine',
     private readonly free = freeScroll,
   ) {}
-  take(event: Wheeled): Does | null {
+  take(event: Wheeled, key = false): Does | null {
     const held = event.ctrlKey || event.metaKey
-    const pinch = held && isPinch(event)
+    const pinch = held && !key && isPinch(event)
     const reads = !held && this.scrolls === 'pan'
     this.notched = reads && this.free.notched(event)
     const misread = reads && this.free.flipped
@@ -47,7 +51,7 @@ export function cameraWheel(element: HTMLElement | Window, { scrolls, zoom, take
     const event = one as WheelEvent
     if (event.defaultPrevented || takes?.(event) === false) return
     const held = event.ctrlKey || event.metaKey
-    const done = gesture.take(event)
+    const done = gesture.take(event, keyed)
     if (done || held) event.preventDefault()
     if (gesture.notched) goBack ??= back?.()
     if (done?.does === 'pan') {
@@ -56,6 +60,7 @@ export function cameraWheel(element: HTMLElement | Window, { scrolls, zoom, take
     } else if (done && !(held && pinching())) zoom(event, done.by, done.ease)
     if (!gesture.notched) goBack = undefined
   }
+  for (const kind of ['keydown', 'keyup', 'blur']) window.addEventListener(kind, keys, kind !== 'blur')
   element.addEventListener('wheel', wheeled, { passive: false })
   return () => element.removeEventListener('wheel', wheeled)
 }
