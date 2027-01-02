@@ -2,7 +2,7 @@ import { mount, unmount } from 'svelte'
 import { SvelteSet } from 'svelte/reactivity'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
-import { SHOWN } from '../../../platform/src/shown.svelte'
+import { SHOWN } from '../../../platform/src/api'
 import { fileNameOf } from '@orden/chats/file-name'
 
 const heard = vi.hoisted(() => ({ wordsInVoice: vi.fn<(bytes: ArrayBuffer) => Promise<string>>() }))
