@@ -17,6 +17,9 @@ export function answer({ tab, key }: Passed, page: Page): void {
     case 'alt-alt':
       heard('Alt')
       return
+    case 'meta-meta':
+      heard('Meta')
+      return
     case 'escape':
       if (fullscreen.hides) void fullscreen.leave()
       return

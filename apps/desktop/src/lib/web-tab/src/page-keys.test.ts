@@ -41,11 +41,11 @@ async function pressedWithCtrl(listening: Listening, keyCode: number, shiftKey =
   await settled()
   return asked
 }
-async function shiftTwice(listening: Listening) {
+async function twice(listening: Listening, key = 'Shift', held: KeyboardEventInit = { shiftKey: true }) {
   const { asked, press, settled } = page(listening)
   for (let tap = 0; tap < 2; tap++) {
-    press('keydown', { key: 'Shift', shiftKey: true })
-    press('keyup', { key: 'Shift' })
+    press('keydown', { key, ...held })
+    press('keyup', { key })
   }
   await settled()
   return asked
@@ -75,15 +75,22 @@ describe('the find and size keys in a page', () => {
     expect(await pressedFor(false, 70, { metaKey: true })).toEqual([])
   })
 })
-describe('Shift twice in a page', () => {
+describe('a modifier twice in a page', () => {
+  test.each([
+    ['Control', { ctrlKey: true }, 'orden-twice-ctrl'],
+    ['Alt', { altKey: true }, 'orden-twice-alt'],
+    ['Meta', { metaKey: true }, 'orden-twice-meta'],
+  ])('asks for what is on it: %s', async (key, held, asks) => {
+    expect(await twice('bare', key, held)).toEqual([asks])
+  })
   test('asks once when nothing in the page heard it', async () => {
-    expect(await shiftTwice('bare')).toEqual(['orden-twice-shift'])
+    expect(await twice('bare')).toEqual(['orden-twice-shift'])
   })
   test('asks once when a field keeps it from the page', async () => {
-    expect(await shiftTwice('stops')).toEqual(['orden-twice-shift'])
+    expect(await twice('stops')).toEqual(['orden-twice-shift'])
   })
   test("is the page's when it takes it", async () => {
-    expect(await shiftTwice('takes')).toEqual([])
+    expect(await twice('takes')).toEqual([])
   })
 })
 describe('a key a field in the page heard', () => {
