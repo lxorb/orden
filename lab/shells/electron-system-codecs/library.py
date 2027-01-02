@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""library.py <FFmpeg source> <out>: Chromium's FFmpeg with the decoders of the system, on Windows and macOS.
+"""library.py <src/third_party/ffmpeg> <out>: Chromium's FFmpeg with the decoders of the system, on Windows and macOS.
 
 Builds the library an Electron loads (ffmpeg.dll, libffmpeg.dylib) and probe.c with the same
 objects, from the file list and the configuration of Chromium's own build, so that the decoders

@@ -30,12 +30,11 @@ EDITS = {
     # and its time, are those of the packet it was made from.
     "media/filters/ffmpeg_audio_decoder.h": [
         (
-            "#include <memory>\n",
-            "#include <memory>\n#include <utility>\n",
+            "#include <type_traits>\n\n",
+            '#include <type_traits>\n#include <utility>\n\n#include "base/containers/circular_deque.h"\n',
         ),
         (
             '#include "media/base/audio_decoder.h"\n',
-            '#include "base/containers/circular_deque.h"\n'
             '#include "media/base/audio_decoder.h"\n'
             '#include "media/base/audio_discard_helper.h"\n',
         ),
@@ -59,13 +58,18 @@ EDITS = {
             "                          AudioDiscardHelper::TimeInfo::FromBuffer(buffer));\n",
         ),
         (
-            "  auto time_info = AudioDiscardHelper::TimeInfo::FromBuffer(buffer);\n"
-            "  if (config_.should_discard_decoder_delay() &&\n",
+            "  // FFmpeg will silently discard opus preroll without providing an updated\n"
+            "  // timestamp. To avoid double discard, we clamp to zero here.\n"
+            "  auto time_info = AudioDiscardHelper::TimeInfo::FromBuffer(buffer);\n",
             "  while (packets_.size() > 1 && packets_.front().first != frame->pts) {\n"
             "    packets_.pop_front();\n"
             "  }\n"
-            "  auto time_info = packets_.front().second;\n"
-            "  if (config_.should_discard_decoder_delay() &&\n",
+            "  if (packets_.empty()) {\n"
+            "    return true;\n"
+            "  }\n\n"
+            "  // FFmpeg will silently discard opus preroll without providing an updated\n"
+            "  // timestamp. To avoid double discard, we clamp to zero here.\n"
+            "  auto time_info = packets_.front().second;\n",
         ),
         (
             "void FFmpegAudioDecoder::ReleaseFFmpegResources() {\n",

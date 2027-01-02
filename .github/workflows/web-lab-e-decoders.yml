@@ -56,14 +56,14 @@ jobs:
       - run: echo 'C:\Program Files\LLVM\bin' >> "$GITHUB_PATH"
       - name: Get Chromium's FFmpeg and the names that Electron's library exports
         run: |
-          mkdir -p ffmpeg free
-          curl -fsSL "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+archive/$FFMPEG.tar.gz" | tar -xzm -C ffmpeg
+          mkdir -p src/third_party/ffmpeg free
+          curl -fsSL "https://chromium.googlesource.com/chromium/third_party/ffmpeg/+archive/$FFMPEG.tar.gz" | tar -xzm -C src/third_party/ffmpeg
           curl -fsSL -o free.zip "https://github.com/electron/electron/releases/download/v$ELECTRON/ffmpeg-v$ELECTRON-${{ matrix.target }}.zip"
           7z x -y -ofree free.zip >/dev/null
           llvm-readobj --coff-exports free/ffmpeg.dll | sed -n 's/^ *Name: //p' | tr -d '\r' > exports.txt
           wc -l exports.txt; clang --version | head -1
       - name: Build
-        run: python lab/shells/electron-system-codecs/library.py ffmpeg built exports.txt
+        run: python lab/shells/electron-system-codecs/library.py src/third_party/ffmpeg built exports.txt
       - name: Compare
         run: python lab/shells/electron-system-codecs/compare.py built/probe.exe samples
       - if: always()
