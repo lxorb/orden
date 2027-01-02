@@ -55,6 +55,7 @@ export interface WorkspaceSpace {
   readonly root: string
 }
 interface WorkspaceTab {
+  readonly kind: string
   readonly path: string | null
   readonly note: { readonly key: string; readonly shared?: string | null }
 }

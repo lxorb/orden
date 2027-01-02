@@ -308,13 +308,12 @@ def posts(page, other, words: str) -> None:
 
 @DRIVE.part(bare=True)
 def drawings_and_chats(browser) -> None:
-    [token] = WORKER.people("Emil")
+    token, chatless = WORKER.people("Emil", "Noa")
     canvas = '{"orden":{"version":1},"nodes":[],"edges":[]}'
     page = '{"nodes":[{"id":"p1","type":"page","x":0,"y":0,"width":794,"height":1123}],"edges":[]}\n'
     space, notes = WORKER.space(token, "Kinds", {"Board.canvas": canvas, "Deck.pages": page})
     WORKER.chats_on(token, space)
     owner = DRIVE.page(browser, **kit.DESK)
-    owner.context.add_init_script(harness.CHATS_ON)
     owner.context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
     DRIVE.open(owner, origin=WORKER.origin)
     WORKER.into(owner, "Kinds")
@@ -337,13 +336,13 @@ def drawings_and_chats(browser) -> None:
     )
     asked = f"select file_id from chats where space_id = '{space}' and file_id is not null"
     [row] = WORKER.until(owner, lambda: WORKER.query(asked), "the chat on the account")
-    guest = DRIVE.page(browser, **kit.DESK)
-    guest.context.add_init_script(harness.CHATS_ON)
-    guest.goto(f"{WORKER.origin}/join/{WORKER.link(token, space, row['file_id'])}")
-    guest.locator(".chat-tab h2.name", has_text="Talk").wait_for()
-    bare(guest)
-    posts(owner, guest, "hello from the owner")
-    posts(guest, owner, "hello from a guest")
+    for name, session in (("a guest", ""), ("Noa", chatless)):
+        reader = WORKER.follows(browser, WORKER.link(token, space, row["file_id"]), session)
+        reader.locator(".chat-tab h2.name", has_text="Talk").wait_for()
+        posts(owner, reader, f"hello to {name}")
+        bare(reader)
+        reader.reload()
+        posts(reader, owner, f"hello from {name}")
 
 
 def tree(page) -> list[str]:

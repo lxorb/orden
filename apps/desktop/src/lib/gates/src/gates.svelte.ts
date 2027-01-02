@@ -80,9 +80,11 @@ export function chatsIn(path: string | null | undefined): boolean {
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
   return app === 'orden' && !!account.me && chatsIn(workspaceView().activeRoot)
 }
+const sharedChatOpen = () => workspaceView().tabs.some((one) => one.kind === 'channel' && one.note.shared)
 export function chatsSaid(app: OrdenApp = __ORDEN_APP__): boolean | undefined {
   if (app !== 'orden') return app === 'chat'
-  return chatSpaces.everywhere || (account.chatSpaces && account.chatSpaces.length > 0)
+  if (chatSpaces.everywhere || account.chatSpaces?.length || sharedChatOpen()) return true
+  return account.chatSpaces && false
 }
 export function chatsOn(app: OrdenApp = __ORDEN_APP__): boolean {
   return chatsSaid(app) === true
