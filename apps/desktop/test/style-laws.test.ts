@@ -198,8 +198,10 @@ test('a part is drawn in one sheet of the app, so two parts never take the same 
   const drawn = new Map<string, Set<string>>()
   for (const [, file = ''] of sheet.matchAll(/@import '\.\/([\w-]+\.css)'/g))
     for (const rule of rules.filter((one) => one.sheet.name.endsWith(`/src/${file}`)))
-      for (const one of rule.selector.split(',').map((said) => said.trim()))
-        if (/^\.orden-[\w-]+$/.test(one)) drawn.set(one, (drawn.get(one) ?? new Set()).add(file))
+      for (const said of rule.selector.split(',')) {
+        const [, note, one] = /^\s*(#write )?(\.orden-[\w-]+)\s*$/.exec(said) ?? []
+        if (one) drawn.set(one, (drawn.get(one) ?? new Set()).add(note ?? file))
+      }
   expect(drawn.size).toBeGreaterThan(100)
   expect([...drawn].filter(([, files]) => files.size > 1).map(([one]) => one)).toEqual([])
 })
