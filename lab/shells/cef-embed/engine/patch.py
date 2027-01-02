@@ -45,12 +45,89 @@ FILES = {
     "surface_embed.cc": "cef/libcef/browser/surface_embed.cc",
 }
 
+PLACES = "components/viz/service/hit_test/hit_test_manager"
+READER = "components/viz/service/hit_test/hit_test_aggregator.cc"
+
 EDITS = [
     (
         PLUGIN,
+        '#include "base/notimplemented.h"\n',
+        '#include "base/feature_list.h"\n#include "base/notimplemented.h"\n',
+    ),
+    (
+        PLUGIN,
+        "namespace surface_embed {\n\nclass SurfaceEmbedWebPlugin::AccessibilityObserver\n",
+        "namespace surface_embed {\n\n"
+        "BASE_FEATURE(kSurfaceEmbedOwnCount, base::FEATURE_ENABLED_BY_DEFAULT);\n\n"
+        "class SurfaceEmbedWebPlugin::AccessibilityObserver\n",
+    ),
+    (
+        PLACES + ".h",
+        '#include "base/memory/raw_ptr.h"\n',
+        '#include "base/feature_list.h"\n#include "base/memory/raw_ptr.h"\n',
+    ),
+    (
+        PLACES + ".h",
+        "class LatestLocalSurfaceIdLookupDelegate;\n",
+        "class LatestLocalSurfaceIdLookupDelegate;\n\nBASE_DECLARE_FEATURE(kHitTestEveryDraw);\n",
+    ),
+    (
+        PLACES + ".cc",
+        "namespace viz {\n\nnamespace {\n",
+        "namespace viz {\n\n"
+        "BASE_FEATURE(kHitTestEveryDraw, base::FEATURE_DISABLED_BY_DEFAULT);\n\nnamespace {\n",
+    ),
+    (
+        PLACES + ".cc",
+        "          std::move(frame_index_map[last_frame_index]);\n"
+        "\n"
+        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n"
+        "      frame_index_map.erase(last_frame_index);\n",
+        "          frame_index_map[last_frame_index];\n"
+        "      frame_index_map[frame_index] = std::move(last_hit_test_region_list);\n"
+        "      if (!base::FeatureList::IsEnabled(kHitTestEveryDraw)) {\n"
+        "        frame_index_map.erase(last_frame_index);\n"
+        "      }\n",
+    ),
+    (
+        READER,
+        "  if (submit_hit_test_region_list_index ==\n",
+        "  const bool every_draw = base::FeatureList::IsEnabled(kHitTestEveryDraw);\n"
+        "  TRACE_EVENT(TRACE_DISABLED_BY_DEFAULT(\"viz.hit_testing_flow\"),\n"
+        "              \"HitTestAggregator::Aggregate\", \"submitted\",\n"
+        "              submit_hit_test_region_list_index, \"read\",\n"
+        "              last_submit_hit_test_region_list_index_);\n"
+        "  if (!every_draw && submit_hit_test_region_list_index ==\n",
+    ),
+    (
+        READER,
+        "  // Reset states.\n  hit_test_data_.clear();\n",
+        "  const std::vector<AggregatedHitTestRegion> sent = std::move(hit_test_data_);\n"
+        "  // Reset states.\n  hit_test_data_.clear();\n",
+    ),
+    (
+        READER,
+        "  AppendRoot(display_surface_id);\n  SendHitTestData();\n",
+        "  AppendRoot(display_surface_id);\n"
+        "  hit_test_data_.resize(hit_test_data_size_);\n"
+        "  if (!every_draw || hit_test_data_ != sent) {\n"
+        "    SendHitTestData();\n"
+        "  }\n",
+    ),
+    (
+        "components/viz/service/frame_sinks/frame_sink_manager_impl.cc",
+        "void FrameSinkManagerImpl::AggregatedFrameSinksChanged() {\n",
+        "void FrameSinkManagerImpl::AggregatedFrameSinksChanged() {\n"
+        "  TRACE_EVENT_INSTANT(TRACE_DISABLED_BY_DEFAULT(\"viz.hit_testing_flow\"),\n"
+        "                      \"AggregatedFrameSinksChanged\", \"submitted\",\n"
+        "                      hit_test_manager_.submit_hit_test_region_list_index());\n",
+    ),
+    (
+        PLUGIN,
         "  if (!parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {\n",
-        "  if (parent_local_surface_id_allocator_->GetEmbedToken() !=\n"
-        "          local_surface_id.embed_token() ||\n"
+        "  if ((base::FeatureList::IsEnabled(kSurfaceEmbedOwnCount) &&\n"
+        "       parent_local_surface_id_allocator_->GetEmbedToken() !=\n"
+        "           local_surface_id.embed_token()) ||\n"
         "      !parent_local_surface_id_allocator_->UpdateFromChild(local_surface_id)) {\n",
     ),
     (
