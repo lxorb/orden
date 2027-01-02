@@ -137,8 +137,12 @@ fn split_arguments(bytes: &[u8], skip: usize) -> Vec<String> {
         .collect()
 }
 #[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
 fn arguments_of(pid: u32) -> Option<Vec<String>> {
+    words_of(pid).map(|(_, arguments)| arguments)
+}
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
+fn words_of(pid: u32) -> Option<(String, Vec<String>)> {
     let pid = libc::c_int::try_from(pid).ok()?;
     let mut most: libc::c_int = 0;
     let mut size = std::mem::size_of::<libc::c_int>();
@@ -175,7 +179,7 @@ fn arguments_of(pid: u32) -> Option<Vec<String>> {
     procargs(&buffer[..size.min(buffer.len())])
 }
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn procargs(buffer: &[u8]) -> Option<Vec<String>> {
+fn procargs(buffer: &[u8]) -> Option<(String, Vec<String>)> {
     let count = usize::try_from(i32::from_ne_bytes(buffer.get(..4)?.try_into().ok()?)).ok()?;
     let rest = &buffer[4..];
     let path_end = rest.iter().position(|one| *one == 0)?;
@@ -188,8 +192,7 @@ fn procargs(buffer: &[u8]) -> Option<Vec<String>> {
     if words.len() < count || words.is_empty() {
         return None;
     }
-    words.remove(0);
-    Some(words)
+    Some((words.remove(0), words))
 }
 #[cfg(windows)]
 const MOST_COMMAND_LINE: usize = 8200;
@@ -268,7 +271,19 @@ fn name_of(pid: u32) -> Option<String> {
     let written = unsafe { libc::proc_pidpath(pid, buffer.as_mut_ptr().cast(), size) };
     let written = usize::try_from(written).ok().filter(|&length| length > 0)?;
     let path = String::from_utf8_lossy(&buffer[..written.min(buffer.len())]).into_owned();
-    path.rsplit('/').next().filter(|name| !name.is_empty()).map(str::to_owned)
+    let started = || words_of(pid.unsigned_abs()).map(|(first, _)| first);
+    called(&path, started)
+}
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn called(path: &str, started: impl FnOnce() -> Option<String>) -> Option<String> {
+    let last = |path: &str| path.rsplit('/').next().unwrap_or_default().to_owned();
+    let worded = |name: &String| name.chars().any(char::is_alphabetic);
+    let file = last(path);
+    if worded(&file) {
+        return Some(file);
+    }
+    let asked = started().map(|first| last(&first)).filter(worded);
+    asked.or(Some(file)).filter(|name| !name.is_empty())
 }
 #[cfg(windows)]
 #[allow(unsafe_code)]
@@ -498,8 +513,22 @@ mod tests {
     fn a_macs_process_arguments_are_after_its_path() {
         let mut buffer = 3_i32.to_ne_bytes().to_vec();
         buffer.extend_from_slice(b"/usr/bin/ssh\0\0\0ssh\0-A\0pi\0TERM=xterm\0");
-        assert_eq!(procargs(&buffer), Some(vec!["-A".to_owned(), "pi".to_owned()]));
+        let arguments = vec!["-A".to_owned(), "pi".to_owned()];
+        assert_eq!(procargs(&buffer), Some(("ssh".to_owned(), arguments)));
         assert_eq!(procargs(&buffer[..6]), None);
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_program_whose_file_is_a_version_goes_by_the_name_it_was_started_as() {
+        let dir = tempfile::tempdir().unwrap();
+        let (file, link) = (dir.path().join("2.1.358"), dir.path().join("claude"));
+        std::fs::copy("/bin/sleep", &file).unwrap();
+        std::os::unix::fs::symlink(&file, &link).unwrap();
+        let mut child = std::process::Command::new(&link).arg("5").spawn().unwrap();
+        let name = name_of(child.id());
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(name.as_deref(), Some("claude"));
     }
     #[test]
     fn the_kernel_says_a_command_line_near_the_longest_windows_takes() {
