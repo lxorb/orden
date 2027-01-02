@@ -334,7 +334,8 @@
     inset: 0;
     visibility: hidden;
   }
-  .chat-tab > :global(:has(~ aside:not(.over))) {
+  .chat-tab > :global(:is(.main, aside):has(~ aside:not(.over))),
+  .chat-tab > :global(aside.over) {
     --corner-room: 0px;
   }
   .main:not(.hidden) ~ :global(aside),

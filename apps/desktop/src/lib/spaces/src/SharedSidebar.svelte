@@ -117,6 +117,10 @@
     height: max(44px, var(--header-height));
     inset-inline-start: calc(var(--inset-left) + var(--space-1));
     z-index: var(--z-float);
+    pointer-events: none;
+  }
+  .corner > :global(*) {
+    pointer-events: auto;
   }
   .back {
     --mark: var(--icon-lg);
