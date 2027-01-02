@@ -437,7 +437,7 @@ describe('work behind a piece that did not arrive', () => {
   })
   test('is offered again before the page is, however often its door asked (lxorb/orden-issues#3524)', async () => {
     const { reloading, arrived, lost } = await offline()
-    const { latched } = await import('./doors.svelte')
+    const { latched } = await import('./api')
     const { load } = lost()
     void latched(() => arrived(load).then((one) => ({ default: one }))).ask()
     await after(HANDS_OFF)
@@ -448,7 +448,7 @@ describe('work behind a piece that did not arrive', () => {
   })
   test('is said though it was asked for while a door asked that has what it wanted (lxorb/orden-issues#3524)', async () => {
     const { reloading, arrived, lost } = await offline()
-    const { latched } = await import('./doors.svelte')
+    const { latched } = await import('./api')
     const { load, arrives } = lost()
     void latched(() => arrived(load).then((one) => ({ default: one }))).warm()
     void arrived(lost().load)
