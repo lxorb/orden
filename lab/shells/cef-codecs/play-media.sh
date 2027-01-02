@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # play-media.sh <folder>: the clips of page/play.html. Each picture shows its number in ten
-# blocks, and each second begins with a tone of 20 ms.
+# blocks, and each second begins with a tone of 20 ms. long.mp4 is an hour, its pictures in rounds of 12 s.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1"; cd "$1"
@@ -16,5 +16,6 @@ ff -f lavfi -i "$(pictures 640x360)" -an "${x264[@]}" "${pieces[@]}" high.mp4
 ff -i high.mp4 -c copy -movflags +faststart large.mp4
 ff "${tones[@]}" -c:a aac -b:a 128k "${pieces[@]}" -frag_duration 2000000 sound.mp4
 ff "${tones[@]}" -c:a aac -b:a 128k tones.m4a
+ff -stream_loop 299 -i low.mp4 "${tones[@]/d=12/d=3600}" -map 0:v -map 1:a -c:v copy -c:a aac -b:a 128k -movflags +faststart long.mp4
 python3 "$here/damage.py" count.mp4
 ls -l

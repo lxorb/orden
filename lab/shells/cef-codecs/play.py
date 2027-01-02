@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Plays a page in CEF's own sample app and prints what the engine could do: page/index.html,
-or the one that PLAY_PAGE names, whose report judge.py reads.
+or the one that PLAY_PAGE names, whose report judge.py reads. With PLAY_MINUTES, play.html plays
+one film for so long, and growth.py (it needs psutil) looks at what the processes hold.
 
     play.py <platform> <version> <case> <out dir>
 
@@ -32,6 +33,7 @@ import websocket
 
 HERE = pathlib.Path(__file__).resolve().parent
 PAGE = os.environ.get("PLAY_PAGE", "index.html")
+MINUTES = int(os.environ.get("PLAY_MINUTES") or 0)
 INDEX = "https://cef-builds.spotifycdn.com/"
 FLAGS = [
     "--enable-features=PlatformHEVCDecoderSupport,VaapiVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxGL,"
@@ -212,7 +214,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
 
     port = 9333
-    command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/{PAGE}", f"--remote-debugging-port={port}",
+    command = [str(app), f"--url=http://127.0.0.1:{server.server_port}/{PAGE}{f'?minutes={MINUTES}' if MINUTES else ''}", f"--remote-debugging-port={port}",
                "--remote-allow-origins=*", f"--cache-path={work / 'profile'}", f"--root-cache-path={work / 'profile'}",
                "--autoplay-policy=no-user-gesture-required", "--no-first-run", "--use-mock-keychain",
                *(FLAGS if case == "flags" else []), *os.environ.get("PLAY_FLAGS", "").split()]
@@ -227,12 +229,13 @@ def main():
     env = {**os.environ, "LD_LIBRARY_PATH": str(app.parent)}
     log = open(out / "app.log", "wb")
     process = subprocess.Popen(command, cwd=app.parent, env=env, stdout=log, stderr=subprocess.STDOUT)
+    wrong = []
     try:
         address = page(port, 90)
         if not address:
             log.flush()
             sys.exit(f"the page never came (exit {process.poll()})\n" + (out / "app.log").read_text(errors="replace")[-4000:])
-        socket = websocket.create_connection(address, timeout=400)
+        socket = websocket.create_connection(address, timeout=400 + 60 * MINUTES)
         call(socket, "Media.enable")
         # The page may still be loading when its address is already known.
         for _ in range(60):
@@ -240,7 +243,13 @@ def main():
             if ready["result"].get("value"):
                 break
             time.sleep(0.5)
+        if MINUTES:
+            import growth
+            held = growth.Growth(process.pid)
         answer = call(socket, "Runtime.evaluate", expression="window.report", awaitPromise=True, returnByValue=True)
+        if MINUTES:
+            rows, wrong = held.end()
+            (out / "growth.json").write_text(json.dumps(rows, indent=1))
         report = answer["result"].get("value") or sys.exit(str(answer))
         names = ("kFrameUrl", "kVideoDecoderName", "kIsPlatformVideoDecoder", "kAudioDecoderName", "kIsPlatformAudioDecoder", "kRendererName")
         report["decoders"] = [{n[1:]: one[n] for n in names[1:] if n in one} for one in call.players.values()]
@@ -257,7 +266,8 @@ def main():
         process.kill()
     (out / "report.json").write_text(json.dumps(report, indent=1))
     if PAGE != "index.html":
-        sys.exit(subprocess.run([sys.executable, HERE / "judge.py", out]).returncode)
+        judged = subprocess.run([sys.executable, HERE / "judge.py", out]).returncode
+        sys.exit("\n".join(wrong) or judged)
     print(json.dumps(report, indent=1))
     plays = all(report[k]["error"] is None and report[k]["frames"] > 0 and {"red", "green", "blue"} <= set(report[k]["colours"]) for k in ("clip", "gif", "mseClip"))
     plays = plays and report["clip"]["audioBytes"] > 0 and abs(report["aac"]["hertz"] - 440) < 10

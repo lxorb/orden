@@ -1,7 +1,8 @@
 name: web-lab-e play, own engine
 
 # Plays in the engines that web-lab-e-engine.yml made, on runners without a graphics card.
-# own-run.txt holds a line for each to test: "<platform> <run> <artifact>".
+# own-run.txt holds a line for each to test: "<platform> <run> <artifact>", and after that, if
+# one film shall play for a long time, for how many minutes (at most 60).
 on:
   push:
     branches: [web-lab-e]
@@ -22,7 +23,7 @@ jobs:
         with: { persist-credentials: false }
       - id: read
         run: |
-          engines=$(jq -Rnc '[inputs | select(. != "") | split(" ") | {platform: .[0], run: .[1], name: .[2]}]' lab/shells/cef-codecs/own-run.txt)
+          engines=$(jq -Rnc '[inputs | select(. != "") | split(" ") | {platform: .[0], run: .[1], name: .[2], minutes: .[3]}]' lab/shells/cef-codecs/own-run.txt)
           echo "engines=$engines" >> "$GITHUB_OUTPUT"
       - run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - run: bash lab/shells/cef-codecs/media.sh media
@@ -39,7 +40,7 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.which.outputs.engines) }}
     runs-on: ${{ fromJSON('{"linux64":"ubuntu-24.04","linuxarm64":"ubuntu-24.04-arm","windows64":"windows-2025","windowsarm64":"windows-11-arm","macosarm64":"macos-15","macosx64":"macos-15-intel"}')[matrix.platform] }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.minutes && 110 || 30 }}
     defaults: { run: { shell: bash } }
     env:
       WRAP: ${{ startsWith(matrix.platform, 'linux') && 'xvfb-run -a -s "-screen 0 1280x900x24"' || '' }}
@@ -77,6 +78,15 @@ jobs:
       - name: A page in another one, and what ends with it
         if: success() || failure()
         run: eval "$WRAP" bash lab/shells/cef-embed/check/cures.sh ${{ matrix.platform }} engine out/cures
+      - name: One film for a long time
+        if: (success() || failure()) && matrix.minutes
+        env:
+          PLAY_PAGE: play.html
+          PLAY_MINUTES: ${{ matrix.minutes }}
+        run: |
+          python -m pip install -q psutil==7.2.2
+          version=$(cut -d+ -f1 lab/shells/cef-codecs/build/CEF_VERSION)
+          eval "$WRAP" python lab/shells/cef-codecs/play.py ${{ matrix.platform }} $version "engine/*_minimal.tar.bz2" out/long
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: "own-${{ matrix.platform }}", path: out, retention-days: 30 }

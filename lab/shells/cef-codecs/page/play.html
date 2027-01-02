@@ -43,13 +43,16 @@ const event = (video, name, ms = 15000) =>
   within(ms, Promise.race([new Promise((done) => video.addEventListener(name, done, { once: true })), video.failed]), name)
 
 // Every picture that is shown, as its number and the time the player gives it.
-function watch(video) {
-  const seen = []
+function eachPicture(video, tell) {
   const next = (_, data) => {
-    seen.push({ n: number(video), time: data.mediaTime, width: data.width })
+    tell({ n: number(video), time: data.mediaTime, width: data.width })
     video.requestVideoFrameCallback(next)
   }
   video.requestVideoFrameCallback(next)
+}
+function watch(video) {
+  const seen = []
+  eachPicture(video, (one) => seen.push(one))
   return seen
 }
 // Once the page hears of a picture, one or two more may have been shown.
@@ -72,6 +75,34 @@ async function seek(video, time) {
   const got = number(video)
   need(got === want, `at ${time} s picture ${got}, not ${want}`)
 }
+
+// Every tone that is heard: the clock of the player and the picture at that moment.
+async function eachTone(video, tell) {
+  const context = new AudioContext({ latencyHint: 'interactive' })
+  await context.resume()
+  const code = `registerProcessor('tones', class extends AudioWorkletProcessor {
+    process([[sound]]) {
+      if (sound) for (let i = 0; i < sound.length; i++) {
+        if (Math.abs(sound[i]) > 0.1) {
+          if (currentTime - (this.last ?? -9) > 0.5) this.port.postMessage(currentTime + i / sampleRate)
+          this.last = currentTime
+        }
+      }
+      return true
+    }
+  })`
+  await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
+  const tones = new AudioWorkletNode(context, 'tones')
+  context.createMediaElementSource(video).connect(tones).connect(context.destination)
+  tones.port.onmessage = ({ data }) => {
+    const ago = context.currentTime - data
+    tell({ clock: video.currentTime - ago, picture: number(video) / FPS - ago })
+  }
+  return context
+}
+// How far from a whole second, in milliseconds, in order.
+const off = (heard, key) => heard.map((h) => Math.round(1000 * (h[key] - Math.round(h[key])))).sort((a, b) => a - b)
+const middle = (list) => list[list.length >> 1]
 
 // A fragmented MP4 as its beginning and its segments.
 async function segments(name) {
@@ -141,27 +172,8 @@ const tests = {
   // moment is there.
   async 'sound and picture together'() {
     const video = make('media/count.mp4')
-    const context = new AudioContext({ latencyHint: 'interactive' })
-    await context.resume()
-    const code = `registerProcessor('tones', class extends AudioWorkletProcessor {
-      process([[sound]]) {
-        if (sound) for (let i = 0; i < sound.length; i++) {
-          if (Math.abs(sound[i]) > 0.1) {
-            if (currentTime - (this.last ?? -9) > 0.5) this.port.postMessage(currentTime + i / sampleRate)
-            this.last = currentTime
-          }
-        }
-        return true
-      }
-    })`
-    await context.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
-    const tones = new AudioWorkletNode(context, 'tones')
-    context.createMediaElementSource(video).connect(tones).connect(context.destination)
     const heard = []
-    tones.port.onmessage = ({ data }) => {
-      const ago = context.currentTime - data
-      heard.push({ clock: video.currentTime - ago, picture: number(video) / FPS - ago })
-    }
+    const context = await eachTone(video, (one) => heard.push(one))
     const seen = watch(video)
     await Promise.race([video.play(), video.failed])
     await sleep(7000)
@@ -169,10 +181,8 @@ const tests = {
     await context.close()
     check(seen, 30)
     need(heard.length >= 4, `${heard.length} tones heard`)
-    const off = (key) => heard.slice(1).map((h) => Math.round(1000 * (h[key] - Math.round(h[key])))).sort((a, b) => a - b)
-    const middle = (list) => list[list.length >> 1]
-    const clock = off('clock')
-    const picture = off('picture')
+    const clock = off(heard.slice(1), 'clock')
+    const picture = off(heard.slice(1), 'picture')
     need(Math.abs(middle(clock)) < 100 && Math.abs(middle(picture)) < 130, `apart: ${clock} ms by the clock, ${picture} ms by the picture`)
     return `tones at ${clock} ms by the clock, ${picture} ms by the picture`
   },
@@ -282,11 +292,44 @@ const tests = {
   },
 }
 
+// With ?minutes=60 only this: one film without a pause. play.py looks at the memory meanwhile.
+const MINUTES = Number(new URLSearchParams(location.search).get('minutes'))
+const long = {
+  async 'one film for a long time'() {
+    const video = make('media/long.mp4')
+    const minutes = Array.from({ length: MINUTES }, () => ({ shown: 0, wrong: 0, heard: [] }))
+    const minute = () => minutes[Math.min(MINUTES - 1, Math.floor(video.currentTime / 60))]
+    const context = await eachTone(video, (one) => minute().heard.push(one))
+    eachPicture(video, ({ n, time }) => {
+      const round = LENGTH * FPS
+      const late = (((n - Math.round(time * FPS)) % round) + round) % round
+      minute().shown++
+      if (late > 3) minute().wrong++
+    })
+    await Promise.race([video.play(), video.failed])
+    while (!video.ended && video.currentTime < MINUTES * 60) await Promise.race([sleep(1000), video.failed])
+    const { totalVideoFrames: total, droppedVideoFrames: dropped } = video.getVideoPlaybackQuality()
+    video.pause()
+    await context.close()
+    const lines = minutes.map(({ shown, wrong, heard }, i) => {
+      const [clock, picture] = [off(heard, 'clock'), off(heard, 'picture')]
+      return { minute: i + 1, shown, wrong, tones: heard.length, clock: middle(clock), picture: middle(picture), from: picture[0], to: picture.at(-1) }
+    })
+    const text = `${total} pictures decoded, ${dropped} not shown in time\n${lines.map((line) => JSON.stringify(line)).join('\n')}`
+    for (const line of lines) {
+      need(!line.wrong && line.tones >= 58 && line.shown > 1500, `minute ${line.minute} is wrong; ${text}`)
+      need(Math.abs(line.clock) < 100 && Math.abs(line.picture) < 130, `apart in minute ${line.minute}; ${text}`)
+      need(Math.abs(line.picture - lines[0].picture) <= 20, `drifts by minute ${line.minute}; ${text}`)
+    }
+    return text
+  },
+}
+
 window.report = (async () => {
   const results = {}
-  for (const [name, test] of Object.entries(tests)) {
+  for (const [name, test] of Object.entries(MINUTES ? long : tests)) {
     try {
-      results[name] = { ok: true, text: await within(60000, test(), 'end of the test') }
+      results[name] = { ok: true, text: await within(60000 * (MINUTES + 1), test(), 'end of the test') }
     } catch (e) {
       results[name] = { ok: false, text: e.message }
     }
