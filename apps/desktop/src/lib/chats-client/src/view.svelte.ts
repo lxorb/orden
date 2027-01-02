@@ -144,6 +144,13 @@ class Listing {
   protected async held(read: () => Promise<Kept[]>): Promise<Kept[]> {
     return (await untilRead(read, () => !this.closed)) ?? []
   }
+  protected async one(id: string): Promise<Shown | null> {
+    const { host, chat } = this
+    const outbox = host.engine.pending(chat)
+    const placed = await this.held(() => host.cache.messages(chat, [id]))
+    const { messages, pending } = overlay(placed, outbox, host.me(), (one) => one.id === id, host.seen)
+    return [...messages, ...pending][0] ?? null
+  }
   private async paged(asked: () => Promise<(span: Span) => Span>): Promise<boolean> {
     const page = { since: [] as Wrote[] }
     this.page = page
@@ -189,15 +196,7 @@ class Replies extends Listing {
     void this.drawParent()
   }
   private async drawParent(): Promise<void> {
-    const [kept] = await this.held(() => this.host.cache.messages(this.chat, [this.parentId]))
-    const { messages } = overlay(
-      kept ? [kept] : [],
-      this.host.engine.pending(this.chat),
-      this.host.me(),
-      () => true,
-      this.host.seen,
-    )
-    this.parent = messages[0] ?? null
+    this.parent = await this.one(this.parentId)
   }
   close(): void {
     this.closed = true
@@ -217,6 +216,7 @@ export class View extends Listing {
   private socket: Live | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is told; nothing renders from it
   private readonly replying = new Set<Replies>()
+  private turn = $state.raw<object | null>({})
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- `presence` is what renders
   private readonly typists = new Map<string, { who: Who; parent?: string; typed: Passed }>()
   private readonly typingOver = whenQuiet(
@@ -245,7 +245,12 @@ export class View extends Listing {
       if (change.t === 'refused') this.refused(change.event, change.why)
       this.heard(change)
       for (const one of this.replying) one.heard(change)
+      this.turn = {}
     })
+  }
+  async stands(message: string): Promise<boolean> {
+    const one = this.turn && (await this.one(message))
+    return !!one && !one.deleted
   }
   get entry(): ChatEntry | null {
     return this.host.entry(this.chat)
@@ -315,6 +320,7 @@ export class View extends Listing {
   }
   seenAgain(): void {
     this.draw()
+    this.turn = {}
     for (const one of this.replying) one.seenAgain()
   }
   replies(parent: string): Replies {
@@ -340,6 +346,7 @@ export class View extends Listing {
   close(): void {
     if (this.closed || !this.host.release(this.chat)) return
     this.closed = true
+    this.turn = null
     for (const one of this.replying) one.close()
     this.socket?.close()
     this.socket = null

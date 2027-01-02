@@ -30,7 +30,7 @@ describe('the Orden Chat shell', () => {
     nav.settle(['home'])
     expect(nav.space).toBe('home')
   })
-  test('lists the chats of the space shown alone, and opens one by its id', () => {
+  test('lists the chats of the space shown alone, and opens one by its id', async () => {
     const nav = new ChatNav()
     nav.show('home')
     const host = hostFor(nav, () => CHATS)
@@ -44,6 +44,7 @@ describe('the Orden Chat shell', () => {
     expect(host.here([...CHATS, left]).map((one) => one.id)).toEqual([A, B])
     host.openEntry(left)
     expect([nav.space, nav.chat]).toEqual(['home', B])
+    expect(await Promise.all([A, B].map((chat) => host.staysOpen(chat)))).toEqual([false, true])
   })
   test('goes back from a chat to the list, then out of the app, and switching space closes the chat', () => {
     const nav = new ChatNav()

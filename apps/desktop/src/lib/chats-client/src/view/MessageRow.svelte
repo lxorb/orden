@@ -238,7 +238,7 @@
         <Gallery chat={page.id} files={files.seen} {column} onopen={(index: number) => page.look(message, index)} />
       {/if}
       {#each files.heard as file (file.hash)}
-        <Voice chat={page.id} {file} />
+        <Voice chat={page.id} message={message.id} {file} />
       {/each}
       {#each files.other as file (file.hash)}
         <button

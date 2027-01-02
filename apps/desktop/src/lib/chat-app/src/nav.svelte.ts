@@ -88,6 +88,7 @@ export function hostFor<Remote>(
       listed.filter((one) => one.space === nav.space || one.members === 0),
     opens: () => true,
     isOpen: (entry: Listed) => entry.id === nav.chat,
+    staysOpen: (chat: string) => Promise.resolve(chat === nav.chat),
     openEntry: (entry: Counted, message?: string) =>
       nav.open(entry.id, entry.members === 0 ? null : entry.space, message),
     followHref: (href: string) => {

@@ -21,6 +21,7 @@ export interface ChatsView {
   here(chats: readonly ChatEntry[]): ChatEntry[]
   opens(entry: ChatEntry): boolean
   isOpen(entry: ChatEntry): boolean
+  staysOpen(chat: string): Promise<boolean>
   openEntry(entry: ChatEntry, message?: string, how?: OpenHow): void
   showChat(path: string, name: string, how: OpenHow): void
   showChats(): void
@@ -78,6 +79,7 @@ const NOWHERE: ChatsView = {
   here: (chats) => [...chats],
   opens: () => false,
   isOpen: () => false,
+  staysOpen: () => Promise.resolve(false),
   openEntry: () => undefined,
   showChat: () => undefined,
   showChats: () => undefined,

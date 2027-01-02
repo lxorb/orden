@@ -5,73 +5,53 @@
   import { drags, type Grip, message as errorWords } from '../../../ui-kit/src/api'
   import { barsIn, coarse, heardShare, seekAt, steppedTo } from './media'
   import { Glyph } from '../../../chat-kit/src/api'
+  import { player } from './player.svelte'
   import { fileUrl } from './urls.svelte'
   import { wordsInVoice } from '../voice'
 
-  const { chat, file }: { chat: string; file: FileRef } = $props()
-  const RATES = [1, 1.5, 2] as const
-  let audio = $state<HTMLAudioElement>()
-  let playing = $state(false)
-  let at = $state(0)
-  let length = $state(0)
-  let rate = $state<(typeof RATES)[number]>(1)
+  const { chat, message, file }: { chat: string; message: string; file: FileRef } = $props()
   let heard = $state.raw<{ words: string } | { failed: string } | null>(null)
   let hearing = $state(false)
-  let dragging = $state(false)
-  const seconds = $derived(length > 0 ? length : (file.seconds ?? 0))
+  const sound = $derived(player.of(message, file))
+  const take = () => player.take(chat, message, file)
+  const playing = $derived(sound?.on ?? false)
+  const at = $derived(sound?.at ?? 0)
+  const seconds = $derived(sound?.length ?? file.seconds ?? 0)
   let wide = $state(0)
   const wave = $derived(
     coarse(file.wave?.length ? file.wave : Array.from({ length: WAVE_BARS }, () => 40), barsIn(wide)),
   )
   const done = $derived(heardShare(at, seconds))
+  $effect(() => void fileUrl(chat, file.hash))
   $effect(() => {
-    if (!playing || dragging) return
+    const now = sound
+    if (!now?.on || now.held) return
     heldWhileShown(() => {
       const next = onceAFrame(() => follow())
       const follow = () => {
-        at = audio?.currentTime ?? 0
+        now.look()
         next()
       }
       follow()
       return () => next.cancel()
     })
   })
-  function toggle() {
-    if (!audio) return
-    if (playing) audio.pause()
-    else void audio.play()
-  }
-  function jump(to: number) {
-    if (!Number.isFinite(to)) return
-    if (audio) audio.currentTime = to
-    at = to
-  }
   const seeks: Grip = {
     lift(down, bars) {
-      const was = at
+      const now = take()
+      const was = now.at
       const move = ({ clientX }: PointerEvent) => {
         const box = bars.getBoundingClientRect()
-        jump(seekAt(clientX, box.left, box.width) * seconds)
+        now.jump(seekAt(clientX, box.left, box.width) * seconds)
       }
-      const drop = () => {
-        jump(at)
-        dragging = false
+      const drop = (to = now.at) => {
+        now.jump(to)
+        now.held = false
       }
-      dragging = true
+      now.held = true
       move(down)
-      return {
-        move,
-        drop,
-        undone() {
-          at = was
-          drop()
-        },
-      }
+      return { move, drop: () => drop(), undone: () => drop(was) }
     },
-  }
-  function step() {
-    rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1
-    if (audio) audio.playbackRate = rate
   }
   async function transcribe() {
     if (hearing) return
@@ -91,7 +71,12 @@
 </script>
 
 <div class="voice">
-  <button type="button" class="play orden-button is-round" aria-label={playing ? 'Pause' : 'Play'} onclick={toggle}>
+  <button
+    type="button"
+    class="play orden-button is-round"
+    aria-label={playing ? 'Pause' : 'Play'}
+    onclick={() => (take().on = !playing)}
+  >
     <Glyph name={playing ? 'pause' : 'play'} filled />
   </button>
   <div
@@ -109,17 +94,19 @@
       const to = steppedTo(at, seconds, event.key)
       if (to === null) return
       event.preventDefault()
-      jump(to)
+      take().jump(to)
     }}
   >
     {#each wave as bar, index (index)}
       <span class="bar" class:heard={index / wave.length < done} style:height="{Math.max(12, (bar / 255) * 100)}%"
       ></span>
     {/each}
-    <span class="head" class:held={dragging} style:left="{done * 100}%"></span>
+    <span class="head" class:held={sound?.held} style:left="{done * 100}%"></span>
   </div>
   <span class="time">{elapsed(playing || at > 0 ? at : seconds)}</span>
-  <button type="button" class="rate orden-chip is-quiet" aria-label={`${rate}×`} onclick={step}>{rate}×</button>
+  <button type="button" class="rate orden-chip is-quiet" aria-label={`${player.rate}×`} onclick={() => player.step()}
+    >{player.rate}×</button
+  >
   <button
     type="button"
     class="words orden-glyph"
@@ -129,24 +116,6 @@
     disabled={hearing}
     onclick={() => void transcribe()}><Glyph name="words" /></button
   >
-  <audio
-    bind:this={audio}
-    src={fileUrl(chat, file.hash)}
-    preload="none"
-    onplay={() => (playing = true)}
-    onpause={() => {
-      playing = false
-      if (!dragging) at = audio?.currentTime ?? 0
-    }}
-    onended={() => {
-      playing = false
-      if (!dragging) at = 0
-    }}
-    onloadedmetadata={() => {
-      const known = audio?.duration ?? 0
-      if (Number.isFinite(known)) length = known
-    }}
-  ></audio>
 </div>
 {#if hearing}
   <div class="heard-words loading" role="status" aria-label="Transcribing"><span></span><span></span></div>
