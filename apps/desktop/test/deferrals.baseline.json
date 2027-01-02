@@ -2,7 +2,6 @@
   "apps/desktop/src/App.svelte": 3,
   "apps/desktop/src/Region.svelte": 1,
   "apps/desktop/src/handoff.ts": 1,
-  "apps/desktop/src/lib/agent-docs/src/presence.ts": 1,
   "apps/desktop/src/lib/agent-docs/src/turns.ts": 1,
   "apps/desktop/src/lib/agent-host/src/tabs.ts": 1,
   "apps/desktop/src/lib/agents/src/access/Access.svelte": 1,

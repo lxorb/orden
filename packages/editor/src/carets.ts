@@ -20,16 +20,14 @@ export interface Peer {
   anchor: number
 }
 export const setPeers = StateEffect.define<readonly Peer[]>()
-export const setAgents = StateEffect.define<readonly Peer[]>()
 interface Present {
   peers: readonly Peer[]
-  agents: readonly Peer[]
   marks: DecorationSet
 }
-const nobody: Present = { peers: [], agents: [], marks: Decoration.none }
-const marksFor = ({ peers, agents }: Present): DecorationSet =>
+const nobody: Present = { peers: [], marks: Decoration.none }
+const marksFor = (peers: readonly Peer[]): DecorationSet =>
   Decoration.set(
-    [...peers, ...agents]
+    peers
       .filter(({ head, anchor }) => head !== anchor)
       .map(({ head, anchor, colour }) =>
         Decoration.mark({ class: 'cm-orden-caret-range', attributes: { style: `--peer: ${colour}` } }).range(
@@ -47,29 +45,17 @@ const present = StateField.define<Present>({
     let told = held
     const moved = (at: number) => changes.mapPos(at, 1)
     const within = (at: number) => Math.max(0, Math.min(at, newDoc.length))
-    if (docChanged && (held.peers.length || held.agents.length))
-      told = { peers: putAt(held.peers, moved), agents: putAt(held.agents, moved), marks: held.marks.map(changes) }
+    if (docChanged && held.peers.length) told = { peers: putAt(held.peers, moved), marks: held.marks.map(changes) }
     for (const effect of effects) {
-      if (effect.is(setPeers)) told = { ...told, peers: putAt(effect.value, within) }
-      else if (effect.is(setAgents)) told = { ...told, agents: putAt(effect.value, within) }
-      else continue
-      told = { ...told, marks: marksFor(told) }
+      if (!effect.is(setPeers)) continue
+      const peers = putAt(effect.value, within)
+      told = { peers, marks: marksFor(peers) }
     }
     return told
   },
   provide: (field) => EditorView.decorations.from(field, (held) => held.marks),
 })
-export interface Shown {
-  peer: Peer
-  head: number
-  passing: boolean
-}
-export function caretsAt(state: EditorState): Shown[] {
-  const held = state.field(present, false)
-  if (!held) return []
-  const shown = (passing: boolean) => (peer: Peer) => ({ peer, head: peer.head, passing })
-  return [...held.peers.map(shown(false)), ...held.agents.map(shown(true))].sort((one, two) => one.head - two.head)
-}
+export const caretsAt = (state: EditorState): Peer[] => [...peersOf(state)].sort((one, two) => one.head - two.head)
 export type Side = 'above' | 'below'
 export function sideFor(room: boolean, above: boolean, below: boolean): Side {
   if (!room) return 'below'
@@ -93,7 +79,6 @@ interface Drawn {
   name: string
   colour: string
   face: string | undefined
-  passing: boolean
   head: number
   left: number
   top: number
@@ -110,7 +95,7 @@ class CaretMarker implements LayerMarker {
     return this.same(other)
   }
   draw(): HTMLElement {
-    const { name, face: picture, passing } = this.drawn
+    const { name, face: picture } = this.drawn
     const tag = element('span', 'cm-orden-caret-name')
     if (picture) {
       const face = element('img', 'cm-orden-caret-face', { alt: '', draggable: 'false' })
@@ -119,13 +104,12 @@ class CaretMarker implements LayerMarker {
       tag.append(face)
     }
     tag.append(name)
-    const caret = element('div', `cm-orden-caret${passing ? ' is-passing' : ''}`, {}, tag)
+    const caret = element('div', 'cm-orden-caret', {}, tag)
     this.place(caret)
     return caret
   }
   update(dom: HTMLElement, was: CaretMarker): boolean {
-    if (!this.same(was, ['id', 'name', 'face', 'passing', ...(this.drawn.passing ? (['head'] as const) : [])]))
-      return false
+    if (!this.same(was, ['id', 'name', 'face'])) return false
     this.place(dom)
     return true
   }
@@ -187,13 +171,13 @@ function caretMarkers(view: EditorView): CaretMarker[] {
   }
   const edge = scroller.left + view.scrollDOM.clientWidth * view.scaleX - NAME_GAP
   const markers: CaretMarker[] = []
-  for (const { peer, head, passing } of shown) {
+  for (const { id, name, colour, face, head } of shown) {
     if (head < view.viewport.from || head > view.viewport.to) continue
     const at = view.coordsAtPos(head, 1) ?? view.coordsAtPos(head, -1)
     if (!at) continue
     const tall = lineTall(view, head, at.bottom - at.top)
     const top = (at.top + at.bottom) / 2 - tall / 2
-    const wide = widthOf(view, peer.name, !!peer.face)
+    const wide = widthOf(view, name, !!face)
     const shift = Math.min(0, Math.max(-wide, edge - (at.left + wide)))
     const from = at.left + shift
     const to = from + wide
@@ -204,11 +188,10 @@ function caretMarkers(view: EditorView): CaretMarker[] {
     )
     markers.push(
       new CaretMarker({
-        id: peer.id,
-        name: peer.name,
-        colour: peer.colour,
-        face: peer.face,
-        passing,
+        id,
+        name,
+        colour,
+        face,
         head,
         left: Math.round(at.left - base.left),
         top: Math.round(top - base.top),
@@ -230,7 +213,6 @@ const caretLayer = layer({
     update.geometryChanged ||
     update.startState.field(present, false) !== update.state.field(present, false),
 })
-const AGENT_SHOWN = '3.4s'
 const style = EditorView.baseTheme({
   '.cm-orden-carets': {
     pointerEvents: 'none',
@@ -285,16 +267,6 @@ const style = EditorView.baseTheme({
     borderRadius: '50%',
     objectFit: 'cover',
     background: 'var(--surface-3)',
-  },
-  '.cm-orden-caret.is-passing': {
-    animation: `cm-orden-caret-passing ${AGENT_SHOWN} var(--ease-out) forwards`,
-  },
-  '.cm-orden-caret.is-passing .cm-orden-caret-name': {
-    animation: 'none',
-  },
-  '@keyframes cm-orden-caret-passing': {
-    '0%, 88%': { opacity: 1 },
-    to: { opacity: 0 },
   },
   '@keyframes cm-orden-caret-name': {
     from: { opacity: 0 },
@@ -455,4 +427,3 @@ const heldStyle = EditorView.baseTheme({
 })
 export const remoteCarets = (): Extension => [present, caretLayer, style, heldCarets()]
 export const peersOf = (state: EditorState): readonly Peer[] => state.field(present, false)?.peers ?? []
-export const agentsOf = (state: EditorState): readonly Peer[] => state.field(present, false)?.agents ?? []

@@ -1,4 +1,4 @@
-import { editorState, HeldState, SharedDoc } from '@orden/editor'
+import { EditorSelection, SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import { pushPlane, readPlane, seedPlane } from '@orden/rooms/plane'
 import { beforeEach, describe, expect, test } from 'vitest'
@@ -101,11 +101,7 @@ class Device {
 function type(note: NoteDoc, at: number, words: string) {
   note.live!.edit([{ from: at, to: at, insert: words }])
 }
-function caretAt(note: NoteDoc, at: number) {
-  const view = HeldState.waiting(note.live!, editorState({ shared: note.live! }))
-  view.dispatch({ selection: { anchor: at } })
-  rooms.moved(view)
-}
+const caretAt = (note: NoteDoc, at: number) => note.live!.selected(EditorSelection.single(at))
 class Surface implements PlaneSurface {
   shared: SharedPlane | null = null
   hands: readonly Hand[] = []

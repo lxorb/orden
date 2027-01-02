@@ -3,18 +3,16 @@ import { links } from '../../link-index/src/api'
 import { protection } from '../../protect/src/api'
 import { isScratchpad, pad } from '../../scratchpad/src/api'
 import { withinSpace, keepVersion, type Reached, readText } from '../../platform/src/api'
-import { theme } from '../../theme/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { isDraft } from '../../documents/src/api'
 import { type Desk, located, type NoteAt, SCRATCHPAD_TAB } from './desk'
 import { changeNote, editNote, type NoteEdited, putBackAt, undoSomeAt, writeNote } from './edit'
-import type { Agent } from './presence'
 import { DocError } from './problem'
 import { type NoteRead, readNote } from './read'
-import { tracksCame, tracksMoved, tracksRemoved } from './tracks'
+import { type Agent, tracksCame, tracksMoved, tracksRemoved } from './tracks'
 
-export type { Agent } from './presence'
+export type { Agent } from './tracks'
 export { whereIn } from './read'
 export { onTracks, trackedAgents, tracksAside, tracksOf } from './tracks'
 workspace.fileOps.follow((op) => {
@@ -54,7 +52,6 @@ const desk: Desk = {
     const tab = workspace.tabs.find((one) => one.id === id)
     return tab?.kind === 'note' && isDraft(tab.note) ? tab.note : null
   },
-  scheme: () => theme.current,
   tabsShowing: (note) => workspace.tabs.filter((tab) => tab.note === note).map((tab) => tab.id),
   agentsMay: (path) => protection.agentsMay(path),
 }

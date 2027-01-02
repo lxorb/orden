@@ -39,12 +39,6 @@ async function opened(path: string) {
   if (!tab) throw new Error(`${path} did not open`)
   return tab.note
 }
-type Note = Awaited<ReturnType<typeof opened>>
-const at = (note: Note, head: number, typed = false, focused = true) => note.live!.moved({ head, focused, typed })
-function typed(note: Note, text: string, head = 3) {
-  note.live!.replace(text)
-  at(note, head, true)
-}
 const files = () => [...disk.files.keys()].sort()
 const settled = async () => {
   await vi.waitFor(() => expect(workspace.writing).toBe(false))
@@ -60,9 +54,7 @@ describe('a note is named only by its path, and its words never rename it', () =
   test('a heading typed in the text, the same as the name or not, leaves the name alone', async () => {
     await fresh({ '/s/Plan.md': '# Plan\n\nWords\n' })
     const note = await opened('/s/Plan.md')
-    at(note, 3)
-    typed(note, '# Road\n\nWords\n')
-    at(note, 12)
+    note.live!.replace('# Road\n\nWords\n')
     const tab = workspace.tabs.find((one) => one.note === note)
     workspace.close(tab?.id ?? '')
     await settled()

@@ -219,15 +219,10 @@ export function editorState(options: StateOptions): EditorState {
             .map((one) => one.annotation(Transaction.userEvent))
             .find((one) => one !== undefined)
           if (!update.docChanged) {
-            if (update.selectionSet) document?.selected(update.state.selection, userEvent)
+            if (update.selectionSet || update.view.hasFocus) document?.selected(update.state.selection, userEvent)
           } else if (document) {
             document.local(update.changes, update.state.selection, update.view, userEvent, update.startState.selection)
           } else onChange?.(update.state.doc)
-          document?.moved({
-            head: update.state.selection.main.head,
-            focused: update.view.hasFocus,
-            typed: update.docChanged,
-          })
         }
         if (update.selectionSet || update.docChanged || update.focusChanged || foldsChanged(update)) {
           onSelection?.(update.view)

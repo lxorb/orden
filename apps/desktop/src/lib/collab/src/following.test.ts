@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { ChangeSet, EditorSelection } from '@orden/editor'
 import { type Canvas, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
@@ -49,8 +50,17 @@ class Server extends sockets.Server {
     socket.wire.heard(syncUpdate(Y.encodeStateAsUpdate(this.doc, before)))
   }
   get hand(): unknown {
-    const states = [...this.awareness.getStates().values()] as { hand?: unknown }[]
-    return states.find((one) => one.hand)?.hand ?? null
+    return this.shown('hand')
+  }
+  get caret(): number | null {
+    const head = this.shown('caret')?.head
+    return head
+      ? (Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(head), this.doc)?.index ?? null)
+      : null
+  }
+  private shown(field: 'hand' | 'caret') {
+    const states = [...this.awareness.getStates().values()] as Record<string, Record<string, unknown> | null>[]
+    return states.find((one) => one[field])?.[field] ?? null
   }
 }
 function lentNote(
@@ -392,6 +402,36 @@ describe('one person’s cursor over two canvases (lxorb/orden-issues#2473)', ()
     rooms.worksIn(key)
     expect(await hands()).toMatchObject([HERE, null])
   })
+})
+test('others see one caret of a person, where they or an AI of theirs wrote last (lxorb/orden-issues#3492)', async () => {
+  const notes = ['one', 'two'].map((id) => lentNote('# Plan\n', { id }))
+  follow(...notes)
+  const servers = notes.map(() => new Server('# Plan\n'))
+  const lines = [...sockets.opened]
+  for (const [at, server] of servers.entries()) meets(lines[at]!, server)
+  await until(() => rooms.carries('one') && rooms.carries('two'), 'both rooms to catch up')
+  vi.useFakeTimers()
+  const carets = async () => {
+    await elapse(50)
+    return servers.map((server, at) => {
+      carry(lines[at]!, server)
+      return server.caret
+    })
+  }
+  const [one, two] = notes.map(({ live }) => live!)
+  const types = (at: number, insert: string) =>
+    one!.local(ChangeSet.of({ from: at, insert }, one!.text.length), EditorSelection.single(at + insert.length), null)
+  try {
+    types(2, 'My ')
+    expect(await carets()).toEqual([5, null])
+    two!.edit([{ from: 7, to: 7, insert: 'from the AI' }], { userEvent: 'agent' })
+    expect(await carets()).toEqual([null, 18])
+    types(5, 'own ')
+    expect(await carets()).toEqual([9, null])
+  } finally {
+    rooms.worksIn(null)
+    vi.useRealTimers()
+  }
 })
 describe('a room that will not have this device', () => {
   test.each([

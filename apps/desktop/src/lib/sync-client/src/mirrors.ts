@@ -99,7 +99,7 @@ export class Mirror {
     this.awareness.setLocalStateField('who', line.who())
     this.doc.on('update', this.sendUpdate)
     this.awareness.on('update', this.sendAware)
-    rooms.mirrored(key, shown.note?.live ?? shown.surface, this)
+    rooms.mirrored(key, shown.note?.live ?? null, this)
   }
   holds(shown: Shown): boolean {
     return (shown.note ?? null) === this.note && (shown.surface ?? null) === this.surface

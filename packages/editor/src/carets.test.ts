@@ -1,22 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import {
-  agentsOf,
-  caretsAt,
-  inkOn,
-  outOfSight,
-  type Peer,
-  peersOf,
-  remoteCarets,
-  setAgents,
-  setPeers,
-  sideFor,
-} from './carets'
+import { caretsAt, inkOn, outOfSight, type Peer, peersOf, remoteCarets, setPeers, sideFor } from './carets'
 
-const stateOn = (doc: string): EditorState => EditorState.create({ doc, extensions: [remoteCarets()] })
 const withPeers = (doc: string, peers: readonly Peer[]): EditorState =>
-  stateOn(doc).update({ effects: setPeers.of(peers) }).state
+  EditorState.create({ doc, extensions: [remoteCarets()] }).update({ effects: setPeers.of(peers) }).state
 const MAC: Peer = { id: 1, name: 'Mac', colour: '#3584e4', head: 4, anchor: 4 }
 const PHONE: Peer = { id: 2, name: 'iPhone', colour: '#33c7ba', head: 9, anchor: 5 }
 const carets = (state: EditorState): number[] => caretsAt(state).map((one) => one.head)
@@ -75,30 +63,6 @@ describe('the name on a caret', () => {
     ['#fff', '#0b0d10'],
     ['tomato', 'var(--accent-ink)'],
   ])('%j', (input, wanted) => expect(inkOn(input)).toEqual(wanted))
-})
-describe('an agent in the note', () => {
-  const AGENT: Peer = { id: -1, name: 'Claude Code', colour: '#7c6bf5', head: 2, anchor: 2 }
-  test('is drawn beside the people in a room, and neither list wipes out the other', () => {
-    const state = withPeers('hello world', [MAC])
-      .update({ effects: setAgents.of([AGENT]) })
-      .state.update({ effects: setPeers.of([MAC, PHONE]) }).state
-    expect(peersOf(state)).toEqual([MAC, PHONE])
-    expect(agentsOf(state)).toEqual([AGENT])
-    expect(carets(state)).toEqual([2, 4, 9])
-  })
-  test('moves with the words typed before it', () => {
-    const state = stateOn('hello world')
-      .update({ effects: setAgents.of([AGENT]) })
-      .state.update({ changes: { from: 0, insert: '>> ' } }).state
-    expect(agentsOf(state)[0]?.head).toBe(5)
-    expect(carets(state)).toEqual([5])
-  })
-  test('and is gone when the app says so', () => {
-    const state = stateOn('hello world')
-      .update({ effects: setAgents.of([AGENT]) })
-      .state.update({ effects: setAgents.of([]) }).state
-    expect(carets(state)).toEqual([])
-  })
 })
 const lineAt = (at: number) => {
   const top = Math.floor(at / 10) * 20

@@ -96,7 +96,6 @@ export function later(view: DocView, over?: SelectionRange, focuses = false): La
     const userEvent = made.annotation(Transaction.userEvent)
     if (note && !made.changes.empty) note.local(made.changes, made.newSelection, null, userEvent, state.selection)
     else if (!note) view.dispatch({ changes: made.changes, ...(userEvent ? { userEvent } : {}) })
-    if (!shown) note.moved({ head: made.newSelection.main.head, focused: false, typed: true })
     if (next) caretInCell(view as EditorView, next, focuses)
   }
   return (make) => {

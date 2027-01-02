@@ -1,4 +1,4 @@
-export type { Agent } from './presence'
+export type { Agent } from './tracks'
 export type { NoteRead } from './read'
 export { taskIn } from './anchors'
 export { DocError } from './problem'

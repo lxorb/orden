@@ -2,7 +2,7 @@ import { providePort, wholeText } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { changeNote, editNote, PATIENCE, writeNote } from './edit'
 import { readNote } from './read'
-import { type Agent, SHOWN_FOR } from './presence'
+import type { Agent } from './tracks'
 import { SCRATCHPAD_TAB } from './desk'
 import { DocError } from './problem'
 import { deskOpen, deskWith, type Pane, undoAgent } from './test-desk'
@@ -99,23 +99,6 @@ describe('an edit to an open note', () => {
     desk.snapshot = () => Promise.reject(new Error('no room'))
     await expect(writeNote(desk, anAgent(), PLAN, 'after', revOf('before'))).rejects.toThrow('no room')
     expect(panes['plan.md']!.text).toBe('before')
-  })
-  test('shows a caret only for a chat in Orden, where it wrote, gone after a few seconds', async () => {
-    vi.useFakeTimers()
-    try {
-      const { pane, edit } = onPlan('one two')
-      await edit([{ at: { quote: 'two' }, replace: 'dos' }], anAgent('Over MCP'))
-      expect(pane.text).toBe('one dos')
-      expect(pane.agents).toEqual([])
-      await edit([{ at: { quote: 'one' }, replace: 'uno' }], { ...anAgent('Codex'), thread: 'chat' })
-      expect(pane.agents.map((one) => [one.name, one.head])).toEqual([['Codex', 3]])
-      pane.type(0, '>> ')
-      expect(pane.agents[0]?.head).toBe(6)
-      vi.advanceTimersByTime(SHOWN_FOR + 10)
-      expect(pane.agents).toEqual([])
-    } finally {
-      vi.useRealTimers()
-    }
   })
 })
 describe('the reader’s typing wins', () => {

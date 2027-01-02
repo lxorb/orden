@@ -1,9 +1,13 @@
 import { folderOf, movedTo, nameOf, samePath, within } from '../../platform/src/api'
 import { oneEnding } from './anchors'
-import type { Agent } from './presence'
 import { showTouched } from './touched'
 import { Track } from './track'
 
+export interface Agent {
+  id: string
+  name: string
+  thread?: string
+}
 interface Kept {
   readonly agent: Agent
   readonly track: Track

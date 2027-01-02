@@ -1,20 +1,10 @@
-import {
-  agentsOf,
-  documentOf,
-  EditorState,
-  type EditorView,
-  inWords,
-  type InWords,
-  remoteCarets,
-  sharing,
-  undoEdit,
-} from '@orden/editor'
+import { documentOf, EditorState, type EditorView, inWords, type InWords, sharing, undoEdit } from '@orden/editor'
 import type { Change } from '@orden/scan/search/replace'
 import { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
 import { type Desk, located, type NoteAt, type Space } from './desk'
 import { putBackAt, undoSomeAt } from './edit'
-import type { Agent } from './presence'
+import type { Agent } from './tracks'
 
 export async function undoAgent(desk: Desk, agent: Agent, at: NoteAt): Promise<{ undone: number }> {
   return { undone: (await undoSomeAt(desk, agent, located(desk, at), null)).length }
@@ -38,7 +28,7 @@ export class Pane {
     this.state = EditorState.create({
       doc: note.live.text,
       selection: { anchor: caret },
-      extensions: [remoteCarets(), sharing()],
+      extensions: sharing(),
     })
     note.live.join(this)
   }
@@ -62,9 +52,6 @@ export class Pane {
   }
   undo(): boolean {
     return undoEdit(this as unknown as EditorView)
-  }
-  get agents() {
-    return agentsOf(this.state)
   }
   private change(changes: { from: number; to?: number; insert?: string }, caret: number) {
     const made = this.state.update({ changes, selection: { anchor: caret } })
@@ -114,7 +101,6 @@ export function deskWith(notes: Record<string, string>, open: readonly string[] 
       kept.push({ path, content })
       return Promise.resolve(true)
     },
-    scheme: () => 'dark',
     tabsShowing: () => ['front'],
     agentsMay: (path) => !shut.has(path),
     draftIn: (tab) => drafts.get(tab) ?? null,

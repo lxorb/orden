@@ -1,9 +1,8 @@
 export { caretInSight, carryIntoEditors, createEditor, editorState, type StateOptions } from './editor'
 export { HeldState } from './held'
 export { parsedOnScreen } from './parse-ahead'
-export { agentsOf, type Peer, remoteCarets, setAgents, setPeers } from './carets'
+export { type Peer, remoteCarets, setPeers } from './carets'
 export {
-  type Caret,
   type DocView,
   documentOf,
   type Heard,

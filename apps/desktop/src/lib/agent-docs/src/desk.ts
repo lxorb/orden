@@ -23,7 +23,6 @@ export interface Desk {
   metaOf(path: string): Readonly<Record<string, string>>
   snapshot(path: string, content: string): Promise<true>
   draftIn(tab: string): NoteDoc | null
-  scheme(): 'dark' | 'light'
   tabsShowing(note: NoteDoc): readonly string[]
   agentsMay(path: string): boolean
 }

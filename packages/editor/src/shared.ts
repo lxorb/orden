@@ -23,10 +23,17 @@ export interface DocView {
   readonly composing?: boolean
   readonly hasFocus?: boolean
 }
-export interface Caret {
+interface Place {
+  anchor: number
   head: number
-  focused: boolean
+}
+export interface Caret extends Place {
   typed: boolean
+}
+function endOf(changes: ChangeSet): Place {
+  let head = 0
+  changes.iterChangedRanges((_fromA, _toA, _fromB, toB) => (head = toB))
+  return { anchor: head, head }
 }
 const setShared = StateEffect.define<SharedDoc | null>()
 const sharedField = StateField.define<SharedDoc | null>({
@@ -246,8 +253,6 @@ export class SharedDoc {
   private drop(view: DocView) {
     if (!this.views.delete(view)) return
     if (documentOf(view) === this) view.dispatch({ effects: setShared.of(null), annotations: external.of(true) })
-    const head = Math.min(view.state.selection.main.head, this.state.doc.length)
-    this.moved({ head, focused: false, typed: false })
   }
   local(
     changes: ChangeSet,
@@ -256,7 +261,7 @@ export class SharedDoc {
     userEvent?: string,
     before?: EditorSelection,
   ) {
-    if (before && !before.eq(this.state.selection)) this.selected(before)
+    if (before && !before.eq(this.state.selection)) this.select(before)
     const made = this.state.update({
       changes,
       selection,
@@ -267,9 +272,14 @@ export class SharedDoc {
     this.carry(changes, from)
     this.made(changes)
     this.took(made, 'reader')
+    this.tell(userEvent === ANSWER ? endOf(changes) : selection.main, true)
     this.settle()
   }
   selected(selection: EditorSelection, userEvent?: string) {
+    this.select(selection, userEvent)
+    this.tell(selection.main, false)
+  }
+  private select(selection: EditorSelection, userEvent?: string) {
     const length = this.state.doc.length
     if (selection.ranges.some((range) => range.to > length)) return
     this.state = this.state.update({ selection, ...(userEvent ? { userEvent } : {}) }).state
@@ -305,6 +315,7 @@ export class SharedDoc {
     this.carry(made.changes, null)
     this.made(made.changes)
     this.took(made, 'outside')
+    if (!made.changes.empty) this.tell(endOf(made.changes), true)
     return made.changes
   }
   arrived(changes: readonly Replacement[] | ChangeSet) {
@@ -350,7 +361,7 @@ export class SharedDoc {
     this.carry(done.changes, null, { view: asked, selection: done.state.selection })
     this.made(done.changes)
     this.took(done, 'reader')
-    this.moved({ head: done.state.selection.main.head, focused: asked.hasFocus ?? false, typed: true })
+    this.tell(done.state.selection.main, true)
     return true
   }
   carried(edits: readonly Replacement[], before: string): Replacement[] | null {
@@ -423,8 +434,8 @@ export class SharedDoc {
     this.carets.add(listener)
     return () => this.carets.delete(listener)
   }
-  moved(caret: Caret) {
-    for (const listener of [...this.carets]) listener(caret)
+  private tell({ anchor, head }: Place, typed: boolean) {
+    for (const listener of [...this.carets]) listener({ anchor, head, typed })
   }
   private took(made: Transaction, by: Made) {
     let side = -1

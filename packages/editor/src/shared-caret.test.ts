@@ -1,89 +1,54 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { createEditor } from './editor'
-import { type Caret, letGo, SharedDoc, undoEdit } from './shared'
+import { ANSWER, type Caret, SharedDoc, undoEdit } from './shared'
 import { keptViews } from '../test/views'
 
 const NOTE = '# Title\n\nwords'
 const open = keptViews()
-function shown(note: SharedDoc, at = 0): { view: EditorView; heard: Caret[] } {
+function shown(at: number): { note: SharedDoc; view: EditorView; heard: Caret[] } {
+  const note = new SharedDoc(NOTE)
   const view = createEditor({ parent: document.body, shared: note, selection: { anchor: at } })
   open.push(view)
   const heard: Caret[] = []
   note.caret((caret) => heard.push(caret))
-  return { view, heard }
+  return { note, view, heard }
 }
-const settled = () => new Promise((done) => setTimeout(done, 40))
-describe('a shared note tells where its caret is', () => {
-  test('typing is told as typed, with the caret after the letter', () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 7)
-    view.dispatch({ changes: { from: 7, insert: 's' }, selection: { anchor: 8 }, userEvent: 'input.type' })
-    expect(heard.at(-1)).toMatchObject({ head: 8, typed: true })
-    expect(note.text.toString()).toBe('# Titles\n\nwords')
-  })
-  test('moving the caret is told as not typed', () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 7)
-    view.dispatch({ selection: { anchor: 12 }, userEvent: 'select' })
-    expect(heard).toEqual([{ head: 12, focused: false, typed: false }])
-  })
-  test('focus and blur are told', async () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 7)
-    view.focus()
-    await settled()
-    expect(heard.at(-1)).toMatchObject({ head: 7, focused: true, typed: false })
-    view.contentDOM.blur()
-    await settled()
-    expect(heard.at(-1)).toMatchObject({ head: 7, focused: false, typed: false })
-  })
-  test('an undo in the editor is told as typed', () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 7)
-    view.dispatch({ changes: { from: 7, insert: 's' }, selection: { anchor: 8 }, userEvent: 'input.type' })
-    heard.length = 0
-    undoEdit(view)
-    expect(heard).toEqual([{ head: 7, focused: false, typed: true }])
-  })
-  test('the editor letting go of the note is told as unfocused', () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 7)
-    view.dispatch({ selection: { anchor: 3 }, userEvent: 'select' })
-    letGo(view)
-    expect(heard.at(-1)).toEqual({ head: 3, focused: false, typed: false })
-  })
-  test('the editor showing another note is told as unfocused on the one it left', () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 5)
-    new SharedDoc('other').join(view)
-    expect(heard).toEqual([{ head: 5, focused: false, typed: false }])
-  })
-  test('a view handed over is told as unfocused', () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 4)
-    const taking = createEditor({ parent: document.body, doc: NOTE })
-    open.push(taking)
-    note.handOver(view, taking)
-    expect(heard).toEqual([{ head: 4, focused: false, typed: false }])
-  })
-  test('words from outside or from the room are not told', () => {
-    const note = new SharedDoc(NOTE)
-    const { heard } = shown(note, 7)
-    note.replace('# Other\n\nwords')
-    note.arrived([{ from: 0, to: 0, insert: 'x' }])
-    expect(heard).toEqual([])
-  })
-  test('every listener hears, and one that stopped hears no more', () => {
-    const note = new SharedDoc(NOTE)
-    const { view, heard } = shown(note, 7)
-    const other: Caret[] = []
-    const stop = note.caret((caret) => other.push(caret))
-    view.dispatch({ selection: { anchor: 2 }, userEvent: 'select' })
-    stop()
-    view.dispatch({ selection: { anchor: 3 }, userEvent: 'select' })
-    expect(other).toEqual([{ head: 2, focused: false, typed: false }])
-    expect(heard).toHaveLength(2)
-  })
+const at = (head: number, typed: boolean, anchor = head): Caret => ({ anchor, head, typed })
+test('typing and its undo tell the place written in, and a caret put somewhere tells that', () => {
+  const { view, heard } = shown(7)
+  view.dispatch({ changes: { from: 7, insert: 's' }, selection: { anchor: 8 }, userEvent: 'input.type' })
+  undoEdit(view)
+  view.dispatch({ selection: { anchor: 9, head: 12 }, userEvent: 'select' })
+  expect(heard).toEqual([at(8, true), at(7, true), at(12, false, 9)])
+})
+test('the editor the reader comes back to tells its caret', async () => {
+  const { view, heard } = shown(7)
+  view.focus()
+  await new Promise((done) => setTimeout(done, 40))
+  expect(heard).toEqual([at(7, false)])
+})
+test('words an AI writes for the reader tell the same as words the reader types there (lxorb/orden-issues#3492)', () => {
+  const byHand = shown(14)
+  const byAgent = shown(3)
+  const inNote = shown(3)
+  byHand.view.dispatch({ changes: { from: 14, insert: ' more' }, selection: { anchor: 19 }, userEvent: 'input.type' })
+  byAgent.note.edit([{ from: 14, to: 14, insert: ' more' }], { userEvent: 'agent' })
+  inNote.view.dispatch({ changes: { from: 14, insert: ' more' }, userEvent: ANSWER })
+  expect(byHand.heard).toEqual([at(19, true)])
+  expect(byAgent.heard).toEqual(byHand.heard)
+  expect(inNote.heard).toEqual(byHand.heard)
+  expect(byAgent.view.state.selection.main.head).toBe(3)
+})
+test('words from a file or from the room tell nothing, and a listener that stopped hears no more', () => {
+  const { note, view, heard } = shown(7)
+  note.replace('# Other\n\nwords')
+  note.arrived([{ from: 0, to: 0, insert: 'x' }])
+  const other: Caret[] = []
+  const stop = note.caret((caret) => other.push(caret))
+  stop()
+  expect(heard).toEqual([])
+  view.dispatch({ selection: { anchor: 3 }, userEvent: 'select' })
+  expect([heard, other]).toEqual([[at(3, false)], []])
 })

@@ -7,11 +7,10 @@ import type { Keeping } from '../../workspace/src/api'
 import { oneEnding, type Selected } from './anchors'
 import { type Desk, type Located, type NoteAt, openNote, reachable, TYPING, wordsOf } from './desk'
 import { type Planned, plan, readEdits, type Replacement } from './edits'
-import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
 import { rewritten, ropeOf } from './steps'
 import type { Track, Turn } from './track'
-import { trackAt, trackFor } from './tracks'
+import { type Agent, trackAt, trackFor } from './tracks'
 import { inTurn, startsBefore, waitedUntil } from './turns'
 
 export const PATIENCE = 20_000
@@ -120,15 +119,13 @@ function changeOpen(
   const text = open.live.text.toString()
   refuseStale(text, asked)
   const planned = asked.planner(text, selectedIn(desk, open), again)
-  const last = planned.edits.at(-1)
-  if (!last) return answer(note, text, planned, null)
+  if (!planned.edits.length) return answer(note, text, planned, null)
   const typed = open.live.touchedWithin(TYPING)
   if (planned.edits.some((edit) => typed.some((one) => edit.from <= one.to && one.from <= edit.to))) return null
   const track = trackFor(agent, note.path)
   if (!track.begun && !note.draft && kept !== text) return 'keep'
   track.catchUp(open)
   const changes = track.land(track.making(planned.edits, agent.thread), open)
-  showAgent(open, agent, changes.mapPos(last.to, 1), desk.scheme())
   const writes = portOf('agents.writes')
   if (writes.ok) writes.value.wrote(agent.id, desk.tabsShowing(open))
   return answer(note, open.live.text.toString(), planned, changes)

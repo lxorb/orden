@@ -60,7 +60,7 @@
   import { chrome } from '../../theme/src/api'
   import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
-  import { rooms, working } from '../../collab/src/api'
+  import { working } from '../../collab/src/api'
   import { commandRowsLoaded, HERE, onceLoaded, type OpenHow, pressLoaded, webPages } from '@orden/contracts'
   import {
     drawnAs,
@@ -478,10 +478,7 @@
     {parked}
     {handoff}
     onview={(made: EditorView | undefined) => (made ? into.set(one.id, made) : into.delete(one.id))}
-    onselection={(current: EditorView) => {
-      views.moved(current)
-      rooms.moved(current)
-    }}
+    onselection={(current: EditorView) => views.moved(current)}
     onfind={openFinding}
     onfindslow={tallySlow}
   />

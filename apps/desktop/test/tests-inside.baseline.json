@@ -105,7 +105,7 @@
   "apps/desktop/src/lib/ai-chat/src/quick.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/retrieve.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/review/changes.test.ts": 5,
-  "apps/desktop/src/lib/ai-chat/src/review/review.test.ts": 21,
+  "apps/desktop/src/lib/ai-chat/src/review/review.test.ts": 20,
   "apps/desktop/src/lib/ai-chat/src/rewrite.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/rewriting.effect.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/shut-ai.test.ts": 2,

@@ -120,7 +120,6 @@ vi.mock('../chat/sends', () => ({
   onSend: () => () => undefined,
   onSent: () => () => undefined,
 }))
-vi.mock('../../../agent-docs/src/presence', () => ({ showAgent: () => undefined }))
 vi.mock('../../../ai-providers/src/keys', () => ({ readKey: () => Promise.resolve('') }))
 vi.stubGlobal('fetch', (_url: string, { body }: { body: string }) => {
   fake.summed.push((JSON.parse(body) as { messages: [{ content: string }] }).messages[0].content)

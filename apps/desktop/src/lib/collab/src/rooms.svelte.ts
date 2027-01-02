@@ -1,7 +1,7 @@
 import { workspaceView } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { untrack } from 'svelte'
-import { documentOf, type EditorView, type SharedDoc } from '@orden/editor'
+import type { SharedDoc } from '@orden/editor'
 import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
@@ -31,10 +31,10 @@ export function inRooms(open: readonly { key: string; note: NoteDoc }[]): Open[]
 type Standing = Pick<CarriedRoom, 'moved' | 'working' | 'repaint' | 'rename' | 'leave'>
 type Joined = { kind: 'words'; room: CarriedRoom } | { kind: 'plane'; room: CarriedPlaneRoom }
 interface Place {
-  live: unknown
   opened: { noteId: string; signIn: SignIn } | null
   joined: Joined | { kind: 'mirror'; room: Standing } | null
   note?: { reads: boolean } | null
+  stop?: (() => void) | undefined
 }
 interface Carry {
   noteId: string
@@ -108,11 +108,13 @@ class Rooms {
     this.open = []
     for (const key of this.places.keys()) this.letGo(key)
   }
-  moved(view: Pick<EditorView, 'state'>) {
-    const shared = documentOf(view)
-    if (!shared) return
-    const { anchor, head } = view.state.selection.main
-    for (const { live, joined } of this.places.values()) if (live === shared) joined?.room.moved(anchor, head)
+  private put(key: string, live: SharedDoc | null | undefined, place: Place): Place {
+    place.stop = live?.caret(({ anchor, head, typed }) => {
+      place.joined?.room.moved(anchor, head)
+      if (typed) this.worksIn(key)
+    })
+    this.places.set(key, place)
+    return place
   }
   private active: string | null = null
   private readonly rests = whenQuiet(() => this.worksIn(null), A_MINUTE)
@@ -153,13 +155,14 @@ class Rooms {
     const place = this.places.get(key)
     if (!place) return
     this.places.delete(key)
+    place.stop?.()
     if (place.note) place.note.reads = false
     place.joined?.room.leave()
     this.heard(key, [])
   }
-  mirrored(key: string, live: unknown, room: Standing) {
+  mirrored(key: string, live: SharedDoc | null, room: Standing) {
     this.letGo(key)
-    this.places.set(key, { live, opened: null, joined: { kind: 'mirror', room } })
+    this.put(key, live, { opened: null, joined: { kind: 'mirror', room } })
   }
   shown(key: string) {
     const joined = this.places.get(key)?.joined
@@ -169,9 +172,7 @@ class Rooms {
     const { signIn } = account
     if (!signIn || this.has(key)) return null
     const { note, surface } = 'note' in on ? on : { note: null }
-    const live = surface ?? note?.live ?? NOBODY
-    const place: Place = { live, opened: null, joined: null, note }
-    this.places.set(key, place)
+    const place = this.put(key, note?.live, { opened: null, joined: null, note })
     const stands = () => this.places.get(key) === place
     await this.reach().catch(quietly)
     if (!stands()) return null
@@ -235,8 +236,7 @@ class Rooms {
   private join(key: string, open: Open, signIn: SignIn) {
     if (!this.engine) return
     const { note, noteId } = open
-    const place: Place = { live: note.live, opened: { noteId, signIn }, joined: null, note }
-    this.places.set(key, place)
+    const place = this.put(key, note.live, { opened: { noteId, signIn }, joined: null, note })
     place.joined = this.enter(key, place, open, signIn, this.engine)
   }
   private entering(
