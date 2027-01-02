@@ -37,12 +37,13 @@ function archiveEntry(paths: readonly string[], [path, ...more] = paths): Away[]
     ? [{ label: 'Unarchive', icon: ArchiveRestore, run: () => void archiving.value.unarchive(path) }]
     : [{ label: 'Archive', icon: Archive, run: () => void archiving.value.archive(paths) }]
 }
-export function awayEntries(asked: string | null | readonly string[]): Away[] {
+export function awayEntries(asked: string | null | readonly string[]): (Away | typeof DIVIDER)[] {
   const paths = typeof asked === 'string' ? [asked] : (asked ?? [])
   if (!paths.length || !paths.every((path) => !workspace.outside(path) && canWriteAt(path))) return []
   const count = workspace.deletable(paths).length
   const many = { label: count === 1 ? 'Delete 1 item' : `Delete ${count} items`, disabled: count === 0 }
   return [
+    DIVIDER,
     ...archiveEntry(paths),
     {
       ...(paths.length > 1 ? many : { label: 'Delete' }),

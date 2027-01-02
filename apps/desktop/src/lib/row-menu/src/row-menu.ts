@@ -26,7 +26,7 @@ export const rowMenu = (entry: Entry): MenuEntry[] => selectionMenu(entry) ?? it
 export function itemMenu(entry: Entry, more: MenuEntry[] = []): MenuEntry[] {
   const { path } = entry
   const acts = workspace.archive.has(path) ? [] : actsOn(entry)
-  return trim([...openEntry(entry), ...acts, ...more, DIVIDER, ...awayEntries(path)])
+  return trim([...openEntry(entry), ...acts, ...more, ...awayEntries(path)])
 }
 function actsOn(entry: Entry): MenuEntry[] {
   const { path } = entry
@@ -98,7 +98,6 @@ function selectionMenu(entry: Entry): MenuEntry[] | null {
   return [
     open,
     ...(viewport.touch ? [{ label: 'Move', icon: FolderInput, run: () => void moveAllTo(paths) }] : []),
-    DIVIDER,
     ...awayEntries(paths),
   ]
 }

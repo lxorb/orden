@@ -150,6 +150,7 @@ def elsewhere(page) -> None:
     head = page.locator("[data-note-head] [role=menu] > [role=menuitem] .orden-row-label")
     head.last.wait_for()
     DRIVE.check(head.all_inner_texts()[-2:] == ["Unarchive", "Delete"], f"the menu of the note's head ends with {head.all_inner_texts()}")
+    page.locator("[data-note-head] [role=menu] > hr + [role=menuitem]", has_text="Unarchive").wait_for()
     page.locator("[data-note-head] [role=menuitem]", has_text="Delete").click()
     back("Plan deleted from its head", True)
     page.evaluate("() => { const ws = window.ordenApp.workspace; ws.bookmarks.toggle(ws.bookmarks.forEntry({ path: `${ws.activeSpace.root}/Keep.md`, is_dir: false })) }")
@@ -180,6 +181,7 @@ def phone(page) -> None:
     said = words(page)
     DRIVE.check(said[-1] == "Delete" and "Archive" in said, f"More on a phone ends with {said}")
     DRIVE.check(len(said) == len(set(said)), f"More on a phone says something twice: {said}")
+    page.locator("[role=menu] hr + [role=menuitem]", has_text="Archive").wait_for()
 def put_away(page: Any) -> None:
     about(page, "Old")
     choose(page, "Archive")

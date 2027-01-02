@@ -158,7 +158,7 @@ function tabCommands(): Command[] {
   const id = tab?.id ?? ''
   const path = tab?.path ?? null
   return [
-    ...awayEntries(path).flatMap((entry) => (entry.danger ? [] : [{ ...entry, id: 'archive', ...PLACE }])),
+    ...awayEntries(path).flatMap((entry) => (!entry || entry.danger ? [] : [{ ...entry, id: 'archive', ...PLACE }])),
     ...[...protectEntries(path), ...lockAllEntry()].map((row) => ({
       ...row,
       id: `protect.${row.id}`,

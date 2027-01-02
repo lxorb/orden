@@ -37,6 +37,8 @@
   })
   const entries = $derived.by((): MenuEntry[] => {
     if (!viewport.touch) return menu.items
+    const first = menu.items.findIndex((item) => item?.danger)
+    if (menu.items.slice(first).every((item) => item?.danger)) return menu.items
     const danger = menu.items.filter((item) => item?.danger)
     const rest = menu.items.filter((item) => !item?.danger)
     return trim([...rest, DIVIDER, ...danger])

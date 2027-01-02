@@ -55,10 +55,7 @@
     onclose()
     run()
   }
-  const rows = $derived([
-    ...noteHeadRows(path, kind, typed, done),
-    ...awayEntries(path).map(({ run, ...one }) => ({ ...one, id: one.label, run: done(run) })),
-  ])
+  const rows = $derived(noteHeadRows(path, kind, typed, done))
   async function openView() {
     if (viewing !== null) return
     const commands = portOf('commands.app')
@@ -137,6 +134,13 @@
   {/if}
   {#each rows.slice(1) as row (row.id)}
     {@render item(row)}
+  {/each}
+  {#each awayEntries(path) as one (one?.label)}
+    {#if one}
+      {@render item({ ...one, id: one.label, run: done(one.run) })}
+    {:else}
+      <hr class="orden-menu-line" />
+    {/if}
   {/each}
   {#await quietly(updatesOf(path)) then updates}
     {@const last = updates.find((one) => one.kind === 'edited' || one.kind === 'created')}

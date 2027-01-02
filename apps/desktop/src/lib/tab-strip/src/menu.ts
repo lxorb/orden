@@ -215,7 +215,6 @@ export function tabMenu(tab: Tab, paneId: string): MenuEntry[] {
     ...stackEntries(paneId),
     ...paneEntries(tab),
     ...keepEntry(tab),
-    DIVIDER,
     ...awayEntries(tab.path),
   ]
 }
