@@ -165,9 +165,23 @@ def made_space(app: App) -> tuple[str, pathlib.Path]:
     if not isinstance(said, list) or not isinstance(said[1], str):
         raise SystemExit(f"6. no space with a working folder was made: {said}")
     return said[0], pathlib.Path(said[1])
+def at_home(app: App) -> None:
+    app.eval("orden.workspace.newTab(); return true")
+    app.until("return document.querySelector('[data-new-here]') !== null || null")
+    app.eval(
+        "document.querySelector('[data-new-here]').dispatchEvent("
+        "new KeyboardEvent('keydown', { key: 'r', code: 'KeyR', bubbles: true, cancelable: true })); return true"
+    )
+    front = "const ws = orden.workspace; const tab = ws.tabs.find((one) => one.id === ws.activeTabId && one.kind === 'terminal');"
+    tab = app.until(f"{front} return tab?.id ?? null")
+    sat = isinstance(tab, str) and prompted(app, tab) is not None
+    said = app.until(f"{front} return JSON.parse(tab?.doc || '{{}}').folder ?? null")
+    there = isinstance(said, str) and pathlib.Path(said).resolve() == pathlib.Path.home().resolve()
+    check(sat and there, f"6. a new terminal starts at home with a space in front ({said}, {rows(app)})")
 def held_space(app: Driven, shell: str) -> None:
     app.start()
     space, was = made_space(app)
+    at_home(app)
     (was / "Old.md").write_text("old", encoding="utf-8")
     tab = opened(app, shell, was, "start-held")
     check(prompted(app, tab) is not None, f"6. {shell}: a terminal sits in the space's folder ({rows(app)})")

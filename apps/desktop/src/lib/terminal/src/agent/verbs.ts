@@ -4,6 +4,7 @@ import { workspace } from '../../../workspace/src/api'
 import { openTerminal } from '../open'
 import { shellRunning } from '../running'
 import { shells } from '../shells.svelte'
+import { agentFolder } from '../spec'
 import { heldCall, listHeld } from './held'
 import { listOnline, newOnline } from './online'
 import { runTerminal } from './run'
@@ -17,6 +18,10 @@ export const terminalVerbs = verbsOf({
 function callOf(args: AgentSaid, caller: AgentCaller, over: AbortSignal): Call {
   return { verb: 'workspace_tabs', args, caller, over }
 }
+function hereFolder(): string | null {
+  const roots = workspace.spaces.map((space) => space.root)
+  return agentFolder(workspace.active?.path ?? null, workspace.activeSpace?.root ?? null, roots)
+}
 async function newTerminal(call: Call): Promise<string | null> {
   const list = await shells.ask()
   const named = maybe(call, 'shell')?.toLowerCase() ?? null
@@ -28,10 +33,10 @@ async function newTerminal(call: Call): Promise<string | null> {
   }
   const cwd = maybe(call, 'cwd')
   const place = cwd === null ? null : placeFor(call, null)
-  const folder = place === null || cwd === null ? undefined : onDisk(place, judged(place, cwd))
+  const folder = place === null || cwd === null ? hereFolder() : onDisk(place, judged(place, cwd))
   const beside = workspace.activeTabId
   const tab = await openTerminal(shell.id, {
-    ...(folder === undefined ? {} : { folder }),
+    folder,
     ...(beside ? { beside } : {}),
     activate: false,
   })

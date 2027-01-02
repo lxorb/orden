@@ -119,13 +119,11 @@ impl Shell {
         let mut put = |name: &str, value: String| env.push((name.to_owned(), value));
         let home =
             machine.var(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from);
-        let mut start =
+        let start =
             folder.map(PathBuf::from).filter(|one| one.is_absolute() && machine.is_folder(one));
-        if self.kind == Kind::Wsl {
-            if let Some(linux) = folder.filter(|one| one.starts_with('/')) {
-                args.extend(["--cd".to_owned(), linux.to_owned()]);
-                start = None;
-            }
+        if self.kind == Kind::Wsl && start.is_none() {
+            let linux = folder.filter(|one| one.starts_with('/')).unwrap_or("~");
+            args.extend(["--cd".to_owned(), linux.to_owned()]);
         }
         match self.kind {
             Kind::Cmd => put(
@@ -165,6 +163,7 @@ impl Shell {
         if !cfg!(windows) && !spoken {
             put("LANG", "en_US.UTF-8".to_owned());
         }
+        let home = home.map(|one| if machine.is_folder(&one) { one } else { PathBuf::from("/") });
         Launch { program: self.program.clone(), args, folder: start.or(home), env }
     }
 }
@@ -405,7 +404,7 @@ impl Machine for ThisMachine {
         std::fs::symlink_metadata(path).is_ok_and(|one| !one.is_dir())
     }
     fn is_folder(&self, path: &Path) -> bool {
-        path.is_dir()
+        path.join(".").is_dir()
     }
     fn distributions(&self) -> Vec<String> {
         wsl_list()
@@ -782,6 +781,7 @@ mod tests {
         let launch = wsl.launch(Some("/home/me/code"), &home);
         assert_eq!(launch.args, vec!["-d", "Ubuntu", "--cd", "/home/me/code"]);
         assert!(launch.env.contains(&("WSLENV".to_owned(), "PROMPT_COMMAND/u".to_owned())));
+        assert_eq!(wsl.launch(None, &home).args, vec!["-d", "Ubuntu", "--cd", "~"]);
         let carried = wsl.launch(None, &home.set("WSLENV", "USERPROFILE/p"));
         assert!(carried
             .env
@@ -794,9 +794,11 @@ mod tests {
             .set("USERPROFILE", r"C:\Users\me")
             .set("HOME", "/home/me")
             .folder(if cfg!(windows) { r"C:\notes" } else { "/notes" });
+        assert_eq!(bash.launch(None, &machine).folder, Some(PathBuf::from("/")));
         let there = if cfg!(windows) { r"C:\notes" } else { "/notes" };
         let gone = if cfg!(windows) { r"C:\gone" } else { "/gone" };
         let home = if cfg!(windows) { r"C:\Users\me" } else { "/home/me" };
+        let machine = machine.folder(home);
         assert_eq!(bash.launch(Some(there), &machine).folder, Some(PathBuf::from(there)));
         assert_eq!(bash.launch(Some(gone), &machine).folder, Some(PathBuf::from(home)));
         assert_eq!(bash.launch(None, &machine).folder, Some(PathBuf::from(home)));

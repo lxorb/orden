@@ -6,6 +6,8 @@ vi.stubGlobal('localStorage', memoryStorage(kept))
 const { spaceSets, workspace } = await import('../../workspace/src/api')
 const { readSpec } = await import('./spec')
 const { openTerm } = await import('./online/open')
+const { openTerminal } = await import('./open')
+const { shells } = await import('./shells.svelte')
 const { held } = await import('./remote/held.svelte')
 const spaces = (archived: boolean, what: string) => {
   const a = { id: `a${what}${archived}`, name: 'A', root: `/notes/A${what}${archived}` }
@@ -69,3 +71,11 @@ test.each([false, true])(
     expect(workspace.tabHere((one) => one.id === tab)).toBe(null)
   },
 )
+test('a terminal a person opens starts at home, whatever space is in front, and elsewhere only where it was asked to', async () => {
+  const { a } = spaces(false, 'home')
+  await workspace.showSpace(a.id)
+  vi.spyOn(shells, 'ask').mockResolvedValue([{ id: 'bash', name: 'bash' }] as Awaited<ReturnType<typeof shells.ask>>)
+  const folderOf = (tab: Awaited<ReturnType<typeof openTerminal>>) => tab && readSpec(tab.doc)?.folder
+  expect(folderOf(await openTerminal('bash'))).toBeNull()
+  expect(folderOf(await openTerminal('bash', { folder: '/srv' }))).toBe('/srv')
+})
