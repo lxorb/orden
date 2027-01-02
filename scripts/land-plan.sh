@@ -74,6 +74,9 @@ echo "FAILED PACKAGES:${f:- none}"
   parts+=("$(jq -nc --arg cmd "$elsewhere" '{name: "package scans", cmd: $cmd}')")
 fi
 parts+=("$(jq -nc '{name: "check", cmd: "pnpm check"}')")
+if grep -qxE 'packaging/engine\.sha256|scripts/engine-signed\.sh' <<<"$changed"; then
+  parts+=("$(jq -nc '{name: "engine signed", cmd: "bash scripts/engine-signed.sh"}')")
+fi
 lint=$({ echo "$changed"; git diff -z --name-only "$base~30" "$base" | tr '\0' '\n'; } | { grep -E '\.(ts|svelte|js|mjs|cjs)$' || true; } | sort -u | present |
   while IFS= read -r one; do printf '%q ' "$one"; done)
 rules=$(if [ -f eslint.config.js ]; then sed -nE "s#.* from '\./([^']+)'.*#\1#p" eslint.config.js; fi)

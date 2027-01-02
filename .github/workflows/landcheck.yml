@@ -78,6 +78,7 @@ jobs:
         env:
           CMD: ${{ matrix.part.cmd }}
           BASE_SHA: ${{ needs.plan.outputs.base }}
+          GH_TOKEN: ${{ matrix.part.name == 'engine signed' && github.token || '' }}
         run: |
           echo "$CMD"
           eval "$CMD"
