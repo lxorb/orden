@@ -40,6 +40,21 @@ describe('what the wheel does is settled when a gesture starts', () => {
     const pinch = { deltaY: -2.5, ctrlKey }
     expect(series('pan', { deltaY: 9 }, pinch, pinch, { deltaY: 9 })).toEqual(['pan', 'zoom', 'zoom', 'pan'])
   })
+  test('fingers the system says are down anew start a gesture, though the glide of the last still comes', () => {
+    const free = new FreeScroll()
+    const gesture = new WheelGesture('pan', free)
+    const turn = (timeStamp: number, ctrlKey: boolean) =>
+      gesture.take({ deltaX: 0, deltaY: 9, deltaMode: 0, ctrlKey, metaKey: false, timeStamp })?.does
+    free.fingers(2)
+    const seen = [turn(1000, false)]
+    free.fingers(0)
+    seen.push(turn(1016, true))
+    free.fingers(2)
+    seen.push(turn(1032, true))
+    free.fingers(0)
+    seen.push(turn(1048, false))
+    expect(seen).toEqual(['pan', 'pan', 'zoom', 'zoom'])
+  })
   test('the engine keeps its scroll to the end, and gives only what starts with Ctrl', () => {
     expect(series('engine', { deltaY: 100 }, { deltaY: 9, ctrlKey }, { deltaY: 9, ctrlKey, after: 200 })).toEqual([
       undefined,

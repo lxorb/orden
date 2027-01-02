@@ -9,6 +9,7 @@ export class WheelGesture {
   private zooms = false
   private pinch = false
   private last = -Infinity
+  private touch = 0
   notched = false
   constructor(
     private readonly scrolls: 'zoom' | 'pan' | 'engine',
@@ -20,10 +21,11 @@ export class WheelGesture {
     const reads = !held && this.scrolls === 'pan'
     this.notched = reads && this.free.notched(event)
     const misread = reads && this.free.flipped
-    if (misread || pinch !== this.pinch || event.timeStamp - this.last > QUIET)
-      this.zooms = held || this.notched || this.scrolls === 'zoom'
+    const starts = this.touch !== this.free.touches || event.timeStamp - this.last > QUIET
+    if (starts || misread || pinch !== this.pinch) this.zooms = held || this.notched || this.scrolls === 'zoom'
     this.pinch = pinch
     this.last = event.timeStamp
+    this.touch = this.free.touches
     if (this.zooms) {
       const by = held ? ctrlWheelZoom(event) : wheelZoom(wheelPixels(event).y)
       return { does: 'zoom', by, ease: wheelEase(event) }

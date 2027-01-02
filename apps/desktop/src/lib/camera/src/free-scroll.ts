@@ -34,9 +34,13 @@ export class FreeScroll {
   private notchSize = 0
   private lastKind = -Infinity
   flipped = false
+  touches = 0
   fingers(count: number): void {
     const touching = count === 2
-    if (touching && !this.touching) this.begin()
+    if (touching && !this.touching) {
+      this.touches += 1
+      this.begin()
+    }
     this.touching = touching
   }
   private begin(): void {
