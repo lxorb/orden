@@ -30,7 +30,10 @@
     if (host !== null) return machine(host)
     return tabOf(key)?.running?.name ?? terminalName({ title: null, program, shell: shellOf(shell), folder })
   }
-  const tip = (name: string, folder: string | null) => [name, shownFolder(folder)].filter(Boolean).join('\n')
+  function tip(name: string, folder: string | null, elsewhere: boolean): string {
+    const path = shownFolder(folder)
+    return [name, path && /[\\/]/.test(path) && path, elsewhere && 'Open elsewhere'].filter(Boolean).join('\n')
+  }
   async function rename(row: HeldRow) {
     const typed = await prompt.ask('outside', { title: 'Rename', value: named(row), confirmLabel: 'Rename' })
     if (typed !== null) await held.rename(row, typed)
@@ -68,7 +71,7 @@
 {#snippet state(here: boolean, elsewhere: boolean, last: number)}
   {#if here || elsewhere}
     {@const said = here ? 'Open' : 'Open elsewhere'}
-    <span class="dot" class:is-here={here} role="img" aria-label={said} title={said}></span>
+    <span class="dot" class:is-here={here} role="img" aria-label={said}></span>
   {:else if last > 0}
     <small>{agoShort(last, region())}</small>
   {/if}
@@ -79,11 +82,11 @@
   <div class="orden-box">
     {#each held.list as row (row.key)}
       {@const name = named(row)}
-      <div class="orden-setting session" role="group" aria-label={name}>
+      <div class="orden-setting session" class:pressable={!row.ended} role="group" aria-label={name}>
         <button
           class="orden-text open"
           disabled={row.ended}
-          title={tip(name, row.folder)}
+          title={tip(name, row.folder, row.watched && !row.open)}
           onclick={() => held.open(row)}
           oncontextmenu={(event) => more(event, row)}
           use:longPress={(event) => more(event, row)}
@@ -118,8 +121,8 @@
   <h3>tmux</h3>
   <div class="orden-box">
     {#each held.tmux as row (row.name)}
-      <div class="orden-setting session">
-        <button class="orden-text open" title={tip(row.name, row.folder)} onclick={() => held.adopt(row)}>
+      <div class="orden-setting session pressable">
+        <button class="orden-text open" title={tip(row.name, row.folder, row.attached)} onclick={() => held.adopt(row)}>
           <span class="orden-setting-mark" aria-hidden="true">
             <Icon icon={null} fallback={TERMINAL_MARKS[terminalMark('', row.program)]} />
           </span>
@@ -133,6 +136,7 @@
 
 <style>
   .session {
+    position: relative;
     flex-wrap: nowrap;
   }
   .open {
@@ -142,6 +146,15 @@
     display: flex;
     align-items: center;
     gap: var(--space-3);
+  }
+  .open::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+  .more {
+    position: relative;
+    z-index: 1;
   }
   small {
     color: var(--muted);
