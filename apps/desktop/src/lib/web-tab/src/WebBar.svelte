@@ -26,7 +26,6 @@
   import { isWebAddress } from '@orden/scan/web-address'
   import { meantBy, shownUrl } from '@orden/scan/idn'
   import { downloads, progressOf } from './downloads.svelte'
-  import { addressing } from './passed.svelte'
   import { type Page, siteMark } from './pages.svelte'
 
   const {
@@ -121,11 +120,6 @@
     keyboardInApp(true)
     field?.take()
   }
-  const answered = untrack(() => addressing.asked)
-  $effect(() => {
-    const asked = addressing.asked
-    if (asked && asked !== answered && asked.page === page) untrack(take)
-  })
   let row = $state<HTMLElement>()
   let alone = $state(false)
   $effect(() => {

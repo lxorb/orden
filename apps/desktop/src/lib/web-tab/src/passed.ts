@@ -6,7 +6,6 @@ import type { Page } from './pages.svelte'
 import { sought } from './seek'
 
 const extending = onceLoaded(() => import('./extensions.svelte'))
-export const addressing = $state<{ asked: { page: Page } | null }>({ asked: null })
 export function answer({ tab, key }: Passed, page: Page): void {
   switch (key) {
     case 'shift-shift':
@@ -17,9 +16,6 @@ export function answer({ tab, key }: Passed, page: Page): void {
       return
     case 'alt-alt':
       heard('Alt')
-      return
-    case 'address':
-      addressing.asked = { page }
       return
     case 'escape':
       if (fullscreen.hides) void fullscreen.leave()

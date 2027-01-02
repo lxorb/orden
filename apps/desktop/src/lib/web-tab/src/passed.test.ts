@@ -12,7 +12,7 @@ vi.mock('../../ui-kit/src/api', () => ({
     },
   },
 }))
-const { answer } = await import('./passed.svelte')
+const { answer } = await import('./passed')
 test('Escape in a page gives the screen back', () => {
   answer({ tab: 'web-1', key: 'escape' }, {} as never)
   expect(left.times).toBe(1)

@@ -60,10 +60,9 @@ async function pressedFor(
   await settled()
   return asked
 }
-describe('the find, address and size keys in a page', () => {
+describe('the find and size keys in a page', () => {
   test('answer Cmd on a Mac', async () => {
     expect(await pressedFor(true, 70, { metaKey: true })).toEqual(['orden-find'])
-    expect(await pressedFor(true, 76, { metaKey: true })).toEqual(['orden-address'])
     expect(await pressedFor(true, 48, { metaKey: true })).toEqual(['orden-actual-size'])
     expect(await pressedFor(true, 71, { metaKey: true })).toEqual(['orden-find-next'])
     expect(await pressedFor(true, 71, { metaKey: true, shiftKey: true })).toEqual(['orden-find-previous'])
@@ -92,7 +91,6 @@ describe('a key a field in the page heard', () => {
     [70, 'orden-find'],
     [71, 'orden-find-next'],
     [48, 'orden-actual-size'],
-    [76, 'orden-address'],
   ])('%i asks %s where it only kept it from the page, and not where it took it', async (code, name) => {
     expect(await pressedWithCtrl('stops', code)).toEqual([name])
     expect(await pressedWithCtrl('takes', code)).toEqual([])

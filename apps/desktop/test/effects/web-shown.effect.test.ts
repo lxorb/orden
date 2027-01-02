@@ -213,14 +213,9 @@ test('a press on the page takes the keyboard from the address one was writing', 
 })
 test('the address a key asked for right after a press on the page keeps the keyboard', async () => {
   const { tab, field } = await opened()
-  const { hearHere } = await import('../../src/lib/windows/src/api')
-  const kept = world.hears.get('orden://web-passed')
-  onTestFinished(() => {
-    if (kept) world.hears.set('orden://web-passed', kept)
-  })
-  await hearHere('orden://web-passed', () => field.focus())
   world.hears.get('orden://web-chosen')?.({ tab: tab.id, press: 1 })
-  world.hears.get('orden://web-passed')?.({ tab: tab.id, key: 'address' })
+  const key = { key: 'l', code: 'KeyL', ctrl: true, shift: false, alt: false, meta: false, repeat: false, down: true }
+  world.hears.get('orden://web-key')?.(key)
   await frames()
   expect(document.activeElement).toBe(field)
 })

@@ -12,18 +12,16 @@ enum Key {
     Find,
     Next,
     Previous,
-    Address,
     ShiftShift,
     CtrlCtrl,
     AltAlt,
     Install,
     Escape,
 }
-const KEYS: [(&str, Key); 9] = [
+const KEYS: [(&str, Key); 8] = [
     ("orden-find", Key::Find),
     ("orden-find-next", Key::Next),
     ("orden-find-previous", Key::Previous),
-    ("orden-address", Key::Address),
     ("orden-twice-shift", Key::ShiftShift),
     ("orden-twice-ctrl", Key::CtrlCtrl),
     ("orden-twice-alt", Key::AltAlt),
@@ -319,10 +317,8 @@ pub const SCRIPT: &str = r"(function () {
     var name = null
     if (stopped && code === 27) return
     if (!ctrl && !mod && !alt && !back && code === 27) return open('about:blank', 'orden-escape')
-    if ((ctrl || mod) && alt) return
-    else if (alt) name = code === 68 && !back ? 'orden-address' : null
-    else if (mod && code === 70 && !back) name = 'orden-find'
-    else if (mod && code === 76 && !back) name = 'orden-address'
+    if (alt) return
+    if (mod && code === 70 && !back) name = 'orden-find'
     else if (mod && (code === 48 || code === 96) && !back) name = 'orden-actual-size'
     else if (mod && code === 71) name = back ? 'orden-find-previous' : 'orden-find-next'
     else if (!ctrl && !mod && code === 114) name = back ? 'orden-find-previous' : 'orden-find-next'
