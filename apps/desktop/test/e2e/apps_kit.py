@@ -4,6 +4,7 @@ from collections.abc import Callable
 from typing import Any
 import harness
 import kit
+from touch_kit import SMALL
 
 USER = {"id": "u1", "email": "wren@example.com", "name": "Wren", "nicks": {}}
 OPEN = {f"access-control-allow-{one}": "*" for one in ("origin", "headers", "methods")}
@@ -13,10 +14,10 @@ UNFIT = """() => {
     .filter((one) => one.offsetParent !== null && !one.closest('[aria-hidden=true]') && one.tabIndex !== -1)
   const told = document.documentElement.scrollWidth > innerWidth ? ['the page is wider than the screen'] : []
   for (const one of seen) {
-    const box = one.getBoundingClientRect()
+    const size = (""" + SMALL + """)(one)
     const name = one.getAttribute('aria-label') || one.textContent.trim() || one.getAttribute('placeholder')
     if (!name) told.push(`no name for TalkBack: ${one.outerHTML.slice(0, 80)}`)
-    if (Math.min(box.width, box.height) < 47.5) told.push(`${name || one.tagName} is ${Math.round(box.width)}x${Math.round(box.height)}`)
+    if (size) told.push(`${name || one.tagName} is ${size}`)
   }
   return told
 }"""

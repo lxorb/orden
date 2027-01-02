@@ -13,6 +13,7 @@ import kit
 import look_kit
 from chat_kit import Team
 from harness import AFTERNOON, Drive
+from touch_kit import REACH
 from tree_kit import menu
 
 APP = pathlib.Path(__file__).resolve().parents[2]
@@ -116,22 +117,7 @@ LIB = r"""
     kept = [...met.values()].flat()
     return kept.length
   }
-  const reach = (el) => {
-    const r = box(el)
-    const x = (Math.max(r.left, 0) + Math.min(r.right, vw())) / 2
-    const y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2
-    const mine = (x, y) => {
-      const hit = document.elementFromPoint(x, y)
-      return !!hit && (el.contains(hit) || !!el.closest('label')?.contains(hit) || hit.tagName === 'LABEL' && hit.contains(el))
-    }
-    if (!mine(x, y)) return null
-    const far = (dx, dy) => {
-      let at = 0
-      while (at < 48 && mine(x + dx * (at + 1), y + dy * (at + 1))) at++
-      return at
-    }
-    return [far(-1, 0) + far(1, 0) + 1, far(0, -1) + far(0, 1) + 1]
-  }
+  const reach = """ + REACH + r"""
   const ink = (el) => {
     const svg = el.matches('svg') ? el : null
     if (svg) return box(svg)

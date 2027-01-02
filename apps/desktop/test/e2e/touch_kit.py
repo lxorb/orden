@@ -3,6 +3,28 @@ import json
 from typing import Any
 
 FRAME = "() => new Promise((done) => requestAnimationFrame(() => done()))"
+REACH = """(el) => {
+  const r = el.getBoundingClientRect()
+  const x = (Math.max(r.left, 0) + Math.min(r.right, document.documentElement.clientWidth)) / 2
+  const y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2
+  const mine = (x, y) => {
+    const hit = document.elementFromPoint(x, y)
+    return !!hit && (el.contains(hit) || hit.closest('a, button, input, select, textarea, label')?.control === el)
+  }
+  if (!mine(x, y)) return null
+  const far = (dx, dy) => {
+    let at = 0
+    while (at < 48 && mine(x + dx * (at + 1), y + dy * (at + 1))) at++
+    return at
+  }
+  return [far(-1, 0) + far(1, 0) + 1, far(0, -1) + far(0, 1) + 1]
+}"""
+SMALL = """(el) => {
+  const box = el.getBoundingClientRect()
+  if (Math.min(box.width, box.height) >= 47.5) return ''
+  const size = (""" + REACH + """)(el) ?? [box.width, box.height]
+  return Math.min(...size) < 47.5 ? size.map(Math.round).join('x') : ''
+}"""
 def middle(page: Any, selector: str) -> tuple[float, float]:
     found = page.locator(selector).first
     found.scroll_into_view_if_needed()
@@ -37,16 +59,16 @@ def swallows(page: Any, selector: str) -> str:
         }""",
         selector,
     )
-def small(page: Any, scope: str, least: int = 48) -> list[str]:
+def small(page: Any, scope: str) -> list[str]:
     return page.evaluate(
-        """([scope, least]) => [...document.querySelectorAll(`${scope} button`)].flatMap((one) => {
+        """(scope) => [...document.querySelectorAll(`${scope} button`)].flatMap((one) => {
           if (!one.checkVisibility() || one.closest('[inert]')) return []
-          const box = one.getBoundingClientRect()
+          const size = (""" + SMALL + """)(one)
           const name = (one.getAttribute('aria-label') || one.textContent || '').trim()
-          const told = Math.min(box.width, box.height) < least - 0.5 ? [`${name} is ${Math.round(box.width)}x${Math.round(box.height)}`] : []
+          const told = size ? [`${name} is ${size}`] : []
           return name ? told : [...told, `a button of ${scope} has no name`]
         })""",
-        [scope, least],
+        scope,
     )
 def shown(words: str) -> str:
     return f"window.ordenApp.workspace.active?.shown === {json.dumps(words)}"

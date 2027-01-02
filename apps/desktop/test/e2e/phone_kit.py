@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree
 import harness
+from touch_kit import SMALL
 
 PORT = 8799
 ACTIVITY = "so.orden.Orden.MainActivity"
@@ -145,8 +146,7 @@ PROBE = """(() => {
   probe.remove()
   return JSON.stringify({
     small: taps.filter((el) => !(el.tagName === 'A' && style(el).display.startsWith('inline')))
-      .map((el) => [el, whole(el)]).filter(([, box]) => Math.min(box.width, box.height) < 47.5)
-      .map(([el, box]) => `${named(el)} is ${Math.round(box.width)} by ${Math.round(box.height)}`),
+      .map((el) => [el, (""" + SMALL + """)(el)]).filter(([, size]) => size).map(([el, size]) => `${named(el)} is ${size}`),
     crowded: pairs(taps.map((el) => [el, cropped(el)]), (one, first, other, second) =>
       meet(first, second, 1) && !passes(one, other) && !passes(other, one)),
     overlapping: pairs(texts, (one, first, other, second) =>
