@@ -190,7 +190,7 @@ MIDDLE = """((selector) => {
   const one = document.querySelector(selector)
   if (!one) return null
   const at = () => {
-    const box = one.getBoundingClientRect()
+    const [box = one.getBoundingClientRect()] = [...one.getClientRects()].sort((a, b) => b.width - a.width)
     return [box.left + box.width / 2, box.top + box.height / 2]
   }
   const hit = document.elementFromPoint(...at())
