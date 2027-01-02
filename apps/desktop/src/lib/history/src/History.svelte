@@ -155,13 +155,14 @@
                 <button class="orden-press" class:active={update === picked} onclick={() => (choice = keyOf(update))}>
                   {@render person(update)}
                   <span class="what">
-                    <span class="said"
-                      ><b>{update.who || 'Someone'}</b>{#if update.ai}
+                    <span class="said">
+                      <b>{update.who || 'Someone'}</b>
+                      {#if update.ai}
                         {@const label = `With ${update.ai}`}
-                        <span class="ai" role="img" aria-label={label} title={label}><Glyph node={Sparkles} /></span
-                        >{/if}
-                      {doing(update)}</span
-                    >
+                        <span class="ai" role="img" aria-label={label} title={label}><Glyph node={Sparkles} /></span>
+                      {/if}
+                      {doing(update)}
+                    </span>
                     {#if gist(update)}
                       <span class="gist">{gist(update)}</span>
                     {/if}
@@ -294,7 +295,6 @@
   .ai {
     --mark: var(--icon-sm);
     display: inline-flex;
-    margin-inline-start: var(--space-1);
     vertical-align: middle;
     color: var(--muted);
   }
