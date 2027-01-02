@@ -172,8 +172,8 @@ gn_defines() {
   defines="is_official_build=true proprietary_codecs=true"
   if [[ "$CEF_DECODERS" == system ]]; then
     defines="$defines ffmpeg_branding=Chromium media_use_openh264=false"
-    # On Linux FFmpeg hands H.264 on.
-    if [[ "$PLATFORM" != linux* ]]; then defines="$defines enable_ffmpeg_video_decoders=false"; fi
+    # On macOS Chromium itself asks the system for H.264.
+    if [[ "$PLATFORM" == macos* ]]; then defines="$defines enable_ffmpeg_video_decoders=false"; fi
   else
     defines="$defines ffmpeg_branding=Chrome"
   fi
@@ -280,11 +280,11 @@ patched_targets() {
     cef/libcef/browser/chrome/chrome_content_browser_client_cef.cc
     cef/libcef/renderer/chrome/chrome_content_renderer_client_cef.cc"
   if [[ "$CEF_DECODERS" == system ]]; then
-    files="$files media/ffmpeg/ffmpeg_common.cc media/base/supported_types.cc"
+    files="$files media/ffmpeg/ffmpeg_common.cc media/base/supported_types.cc media/filters/ffmpeg_audio_decoder.cc"
     case "$PLATFORM" in
-      linux*) files="$files third_party/ffmpeg/libavcodec/systemdec.c" ;;
-      windows*) files="$files media/filters/win/media_foundation_audio_decoder.cc" ;;
-      macos*) files="$files media/filters/mac/audio_toolbox_audio_decoder.cc media/gpu/mac/video_toolbox_h264_accelerator.cc media/gpu/mac/video_toolbox_video_decoder.cc" ;;
+      linux*) files="$files third_party/ffmpeg/libavcodec/systemdec_linux.c" ;;
+      windows*) files="$files third_party/ffmpeg/libavcodec/systemdec_win.c content/renderer/renderer_main_platform_delegate_win.cc" ;;
+      macos*) files="$files third_party/ffmpeg/libavcodec/systemdec_mac.c media/gpu/mac/video_toolbox_h264_accelerator.cc media/gpu/mac/video_toolbox_video_decoder.cc" ;;
     esac
   fi
   for file in $files; do echo "../../$file^"; done

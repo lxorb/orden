@@ -81,6 +81,8 @@ void ff_system_load(void) {
   ff_thread_once(&once, load);
 }
 
+// Chromium calls this with the numbers.
+_Static_assert(AV_CODEC_ID_H264 == 27 && AV_CODEC_ID_AAC == 0x15002, "other numbers");
 int ff_system_decodes(enum AVCodecID id);
 int ff_system_decodes(enum AVCodecID id) {
   ff_system_load();

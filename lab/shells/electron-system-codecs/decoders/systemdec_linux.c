@@ -76,6 +76,14 @@ __attribute__((constructor)) static void load(int count, char **arguments) {
   SYSTEM(FIND)
 }
 
+// A distribution may have an FFmpeg without one of them.
+// Chromium calls this with the numbers.
+_Static_assert(AV_CODEC_ID_H264 == 27 && AV_CODEC_ID_AAC == 0x15002, "other numbers");
+int ff_system_decodes(enum AVCodecID id);
+CALLS_SYSTEM int ff_system_decodes(enum AVCodecID id) {
+  return have_system && sys.avcodec_find_decoder(id);
+}
+
 CALLS_SYSTEM static int close_decoder(AVCodecContext *avctx) {
   Decoder *d = avctx->priv_data;
   sys.avcodec_free_context(&d->context);

@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """system-decoders.py <chromium/src>: H.264 and AAC through the decoders of the system.
 
-Chromium can demux both without FFmpeg's decoders for them, and it has a decoder that asks
-Windows (Media Foundation) or macOS (AudioToolbox) for AAC; it only keeps that one to xHE-AAC,
-as it carries FFmpeg's for the rest. Run it before CEF's tools/gclient_hook.py, which runs gn.
-For Linux it adds two decoders to FFmpeg that call the FFmpeg of the system (systemdec.c).
+FFmpeg gets two decoders that decode nothing themselves (systemdec_*.c): on Linux they call the
+FFmpeg of the system, on Windows Media Foundation, on macOS AudioToolbox. Chromium then plays
+both as it does with FFmpeg's own decoders, in the process of the page. H.264 on macOS is the
+exception: Chromium asks VideoToolbox for it in the GPU process, as it always does.
+Run it before CEF's tools/gclient_hook.py, which runs gn.
 """
 import pathlib
 import shutil
 import sys
+
+DECODERS = pathlib.Path(__file__).parents[2] / "electron-system-codecs/decoders"
 
 EDITS = {
     "media/BUILD.gn": [(
@@ -16,64 +19,81 @@ EDITS = {
         '      "proprietary codecs and ffmpeg_branding set to Chromium are incompatible")\n}\n',
         "",
     )],
-    # Without a decoder, FFmpeg does not say what the decoded samples are.
+    # Where the system has no decoder, FFmpeg does not say what the decoded samples are.
     "media/ffmpeg/ffmpeg_common.cc": [(
         "    default:\n      break;\n  }\n\n  base::TimeDelta seek_preroll;\n",
         "#if BUILDFLAG(USE_PROPRIETARY_CODECS)\n    case AudioCodec::kAAC:\n"
         "      sample_format = kSampleFormatF32;\n      break;\n#endif\n\n"
         "    default:\n      break;\n  }\n\n  base::TimeDelta seek_preroll;\n",
     )],
-    "media/filters/win/media_foundation_audio_decoder.cc": [(
-        "      if (config.profile() == AudioCodecProfile::kXHE_AAC &&\n"
-        "          base::win::GetVersion() >= base::win::Version::WIN11_22H2) {\n",
-        "      if (config.profile() != AudioCodecProfile::kXHE_AAC ||\n"
-        "          base::win::GetVersion() >= base::win::Version::WIN11_22H2) {\n",
-    )],
-    "media/filters/mac/audio_toolbox_audio_decoder.cc": [
+    # Windows hands the sound of a packet over with the next packet. What is cut off a frame,
+    # and its time, are those of the packet it was made from.
+    "media/filters/ffmpeg_audio_decoder.h": [
         (
-            "  return config.profile() == AudioCodecProfile::kXHE_AAC;\n",
-            "  return config.codec() == AudioCodec::kAAC;\n",
+            "#include <memory>\n",
+            "#include <memory>\n#include <utility>\n",
         ),
         (
-            "      CHECK_EQ(config.profile(), AudioCodecProfile::kXHE_AAC);\n"
-            "      input_format.mFormatID = kAudioFormatMPEGD_USAC;\n",
-            "      input_format.mFormatID =\n"
-            "          config.profile() == AudioCodecProfile::kXHE_AAC\n"
-            "              ? kAudioFormatMPEGD_USAC\n"
-            "              : kAudioFormatMPEG4AAC;\n",
+            '#include "media/base/audio_decoder.h"\n',
+            '#include "base/containers/circular_deque.h"\n'
+            '#include "media/base/audio_decoder.h"\n'
+            '#include "media/base/audio_discard_helper.h"\n',
         ),
         (
-            "    // macOS doesn't provide a default target loudness.",
-            "  }\n\n  if (config.profile() == AudioCodecProfile::kXHE_AAC) {\n"
-            "    // macOS doesn't provide a default target loudness.",
+            "  std::unique_ptr<AudioDiscardHelper> discard_helper_;\n",
+            "  std::unique_ptr<AudioDiscardHelper> discard_helper_;\n\n"
+            "  // The packets from the one whose frame came last, by FFmpeg's timestamps.\n"
+            "  base::circular_deque<std::pair<int64_t, AudioDiscardHelper::TimeInfo>>\n"
+            "      packets_;\n",
+        ),
+    ],
+    "media/filters/ffmpeg_audio_decoder.cc": [
+        (
+            "  avcodec_flush_buffers(codec_context_.get());\n",
+            "  avcodec_flush_buffers(codec_context_.get());\n  packets_.clear();\n",
+        ),
+        (
+            "        ConvertToTimeBase(codec_context_->time_base, buffer.timestamp());\n",
+            "        ConvertToTimeBase(codec_context_->time_base, buffer.timestamp());\n"
+            "    packets_.emplace_back(packet->pts,\n"
+            "                          AudioDiscardHelper::TimeInfo::FromBuffer(buffer));\n",
+        ),
+        (
+            "  auto time_info = AudioDiscardHelper::TimeInfo::FromBuffer(buffer);\n"
+            "  if (config_.should_discard_decoder_delay() &&\n",
+            "  while (packets_.size() > 1 && packets_.front().first != frame->pts) {\n"
+            "    packets_.pop_front();\n"
+            "  }\n"
+            "  auto time_info = packets_.front().second;\n"
+            "  if (config_.should_discard_decoder_delay() &&\n",
+        ),
+        (
+            "void FFmpegAudioDecoder::ReleaseFFmpegResources() {\n",
+            "void FFmpegAudioDecoder::ReleaseFFmpegResources() {\n  packets_.clear();\n",
         ),
     ],
     # Pages ask what plays and take another codec, as YouTube does, so the answer must be true:
-    # what the GPU process found, or on Linux whether systemdec.c has loaded its library.
+    # the decoders themselves say whether the system has them, and on macOS the GPU process.
     "media/base/supported_types.cc": [
         (
             '#include "ui/gfx/hdr_metadata.h"\n',
-            '#include "ui/gfx/hdr_metadata.h"\n\n#if BUILDFLAG(IS_LINUX)\n#include <dlfcn.h>\n#endif\n',
+            '#include "ui/gfx/hdr_metadata.h"\n\n'
+            'extern "C" int ff_system_decodes(int codec_id);\n',
         ),
         (
             "bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {\n",
-            """static bool SystemDecodes(const VideoType* type) {
-#if BUILDFLAG(IS_LINUX)
-  static const bool loaded = [] {
-    for (const char* name :
-         {"libavcodec.so.63", "libavcodec.so.62", "libavcodec.so.61",
-          "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58"}) {
-      if (dlopen(name, RTLD_LAZY | RTLD_NOLOAD)) {
-        return true;
-      }
-    }
-    return false;
-  }();
-  return loaded;
-#else
-  return !type || type->profile == VIDEO_CODEC_PROFILE_UNKNOWN ||
+            """static bool SystemDecodesH264(const VideoType& type) {
+#if BUILDFLAG(IS_MAC)
+  return type.profile == VIDEO_CODEC_PROFILE_UNKNOWN ||
          GetSupplementalDecoderVideoProfileCache()->IsProfileSupported(
-             type->profile);
+             type.profile);
+#else
+#if BUILDFLAG(IS_WIN)
+  if (type.profile > H264PROFILE_HIGH) {
+    return false;
+  }
+#endif
+  return ff_system_decodes(/*AV_CODEC_ID_H264*/ 27);
 #endif
 }
 
@@ -82,16 +102,28 @@ bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {
         ),
         (
             "    case VideoCodec::kH264:\n      return true;\n    case VideoCodec::kVP8:\n",
-            "    case VideoCodec::kH264:\n      return SystemDecodes(&type);\n    case VideoCodec::kVP8:\n",
+            "    case VideoCodec::kH264:\n      return SystemDecodesH264(type);\n    case VideoCodec::kVP8:\n",
         ),
         (
             "      return IsDecoderAACSupported(type);\n",
-            "      return SystemDecodes(nullptr) && IsDecoderAACSupported(type);\n",
+            "      return ff_system_decodes(/*AV_CODEC_ID_AAC*/ 0x15002) &&\n"
+            "             IsDecoderAACSupported(type);\n",
         ),
     ],
-    # The system's own software decoder where the hardware has none, as on Intel Macs.
-    # macOS always has a decoder of H.264, in software where there is no other, as in a virtual
-    # machine. Chromium asks for HEVC in the same way.
+    # No library can be loaded once the sandbox is closed.
+    "content/renderer/renderer_main_platform_delegate_win.cc": [
+        (
+            "namespace content {\n\nRendererMainPlatformDelegate::RendererMainPlatformDelegate(",
+            'extern "C" void ff_system_load();\n\n'
+            "namespace content {\n\nRendererMainPlatformDelegate::RendererMainPlatformDelegate(",
+        ),
+        (
+            "    target_services->LowerToken();\n",
+            "    ff_system_load();\n\n    target_services->LowerToken();\n",
+        ),
+    ],
+    # macOS always has a decoder of H.264, in software where there is no other, as on some Intel
+    # Macs and in a virtual machine. Chromium asks for HEVC in the same way.
     "media/gpu/mac/video_toolbox_video_decoder.cc": [(
         "  return VTIsHardwareDecodeSupported(kCMVideoCodecType_H264);\n",
         "  return true;\n",
@@ -100,30 +132,34 @@ bool IsDefaultDecoderSupportedVideoType(const VideoType& type) {
         "      /*allow_software_decoding=*/false,\n#endif  // defined(ARCH_CPU_X86_FAMILY)\n",
         "      /*allow_software_decoding=*/true,\n#endif  // defined(ARCH_CPU_X86_FAMILY)\n",
     )],
+    "third_party/ffmpeg/libavcodec/allcodecs.c": [(
+        "extern const FFCodec ff_h264_decoder;\n",
+        "extern const FFCodec ff_h264_decoder;\nextern const FFCodec ff_h264_system_decoder;\n"
+        "extern const FFCodec ff_aac_system_decoder;\n",
+    )],
+    "third_party/ffmpeg/ffmpeg_generated.gni": [(
+        "use_linux_config = is_linux || is_chromeos || is_fuchsia\n",
+        "use_linux_config = is_linux || is_chromeos || is_fuchsia\n\n"
+        'if (is_win) {\n  ffmpeg_c_sources += [ "libavcodec/systemdec_win.c" ]\n'
+        '} else if (is_mac) {\n  ffmpeg_c_sources += [ "libavcodec/systemdec_mac.c" ]\n'
+        '} else {\n  ffmpeg_c_sources += [ "libavcodec/systemdec_linux.c" ]\n}\n',
+    )],
 }
 
-SYSTEMDEC = pathlib.Path(__file__).parents[2] / "electron-system-codecs/decoders/systemdec.c"
 LIST = "    &ff_libopus_decoder,\n"
-for cpu in ("x64", "arm64"):
-    EDITS[f"third_party/ffmpeg/chromium/config/Chromium/linux/{cpu}/libavcodec/codec_list.c"] = [
-        (LIST, "    &ff_aac_system_decoder,\n    &ff_h264_system_decoder,\n" + LIST),
-    ]
-EDITS["third_party/ffmpeg/libavcodec/allcodecs.c"] = [(
-    "extern const FFCodec ff_h264_decoder;\n",
-    "extern const FFCodec ff_h264_decoder;\nextern const FFCodec ff_h264_system_decoder;\n"
-    "extern const FFCodec ff_aac_system_decoder;\n",
-)]
-EDITS["third_party/ffmpeg/ffmpeg_generated.gni"] = [(
-    '    "libavcodec/flacdec.c",\n', '    "libavcodec/flacdec.c",\n    "libavcodec/systemdec.c",\n',
-)]
+AAC, H264 = "    &ff_aac_system_decoder,\n", "    &ff_h264_system_decoder,\n"
+for system, ours in (("linux", AAC + H264), ("win", AAC + H264), ("mac", AAC)):
+    for cpu in ("x64", "arm64"):
+        EDITS[f"third_party/ffmpeg/chromium/config/Chromium/{system}/{cpu}/libavcodec/codec_list.c"] = [(LIST, ours + LIST)]
 
-shutil.copy(SYSTEMDEC, pathlib.Path(sys.argv[1]) / "third_party/ffmpeg/libavcodec/systemdec.c")
+source = pathlib.Path(sys.argv[1])
 for name, edits in EDITS.items():
-    file = pathlib.Path(sys.argv[1]) / name
-    text = file.read_text()
+    text = (source / name).read_text()
     for old, new in edits:
         if text.count(old) != 1:
             sys.exit(f"{name}: not the expected text:\n{old}")
         text = text.replace(old, new)
-    file.write_text(text, newline="\n")
+    (source / name).write_text(text, newline="\n")
     print("patched", name)
+for file in DECODERS.glob("systemdec_*.c"):
+    shutil.copy(file, source / "third_party/ffmpeg/libavcodec")

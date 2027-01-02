@@ -25,9 +25,9 @@ voice='0.3*sin(2*PI*(200+300*t)*t)+0.05*random(0)'
 ff -f lavfi -i "$(sound "$voice|0.3*sin(2*PI*700*t)" 44100)" -c:a aac -b:a 128k stereo.m4a
 ff -f lavfi -i "$(sound "$voice" 48000)" -c:a aac -b:a 96k mono.m4a
 ff -f lavfi -i "$(sound "$voice|0.3*sin(2*PI*700*t)|0.2*sin(2*PI*900*t)|0.2*sin(2*PI*60*t)|0.2*sin(2*PI*1100*t)|0.2*sin(2*PI*1300*t)" 48000)" -ac 6 -c:a aac -b:a 384k six.m4a
-ff -f lavfi -i "$(sound "$voice|0.3*sin(2*PI*700*t)" 44100)" -c:a pcm_s16le he.wav
-fdkaac -S -p 5 -b 64000 -o he.m4a he.wav
-fdkaac -S -p 29 -b 32000 -o he2.m4a he.wav
+# No free encoder makes HE-AAC; these two are of FFmpeg's own tests.
+curl -fsSL --retry 3 -o he.m4a https://fate-suite.ffmpeg.org/aac/al_sbr_cm_48_2.mp4
+curl -fsSL --retry 3 -o he2.m4a https://fate-suite.ffmpeg.org/aac/al_sbr_ps_06_new.mp4
 
 for clip in *.mp4; do
   [[ $clip != hd.mp4 ]] || continue
@@ -38,5 +38,5 @@ for clip in *.m4a; do
 done
 # After a seek: FFmpeg's picture of the last second alone, which starts at a key frame.
 ff -ss 4 -i high.mp4 -fps_mode passthrough -f rawvideo high.mp4.seek.raw
-rm -f ./*.h264 he.wav
+rm -f ./*.h264
 ls -l

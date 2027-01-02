@@ -21,6 +21,8 @@ typedef struct {
 void ff_system_load(void);
 void ff_system_load(void) {}
 
+// Chromium calls this with the numbers.
+_Static_assert(AV_CODEC_ID_H264 == 27 && AV_CODEC_ID_AAC == 0x15002, "other numbers");
 int ff_system_decodes(enum AVCodecID id);
 int ff_system_decodes(enum AVCodecID id) {
   return id == AV_CODEC_ID_AAC || id == AV_CODEC_ID_H264;

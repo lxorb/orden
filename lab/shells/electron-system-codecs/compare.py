@@ -2,7 +2,7 @@
 """compare.py <probe> <samples>: what the system's decoders make of each clip, against FFmpeg's own.
 
 H.264 is exact, so every byte of every picture has to be the same. Sound may differ by less
-than a 16-bit step. A damaged file only has to leave the program alive.
+than a 16-bit step, and that of HE-AAC by what its decoders are free to do. A damaged file only has to leave the program alive.
 """
 import array
 import pathlib
@@ -70,7 +70,7 @@ for clip in sorted(set(samples.glob("*.mp4")) - {samples / "hd.mp4"}) + sorted(s
             f"{'the same bytes' if got == want else f'{len(got)} bytes for {len(want)}, first difference at {first}'}, times in order: {order}, first picture with packet {late[:1]}; {last}")
     else:
         shift, worst = difference(floats(got), floats(want))
-        say(code == 0 and shift == 0 and len(got) == len(want) and worst < 1 / 32768 and order, clip.name,
+        say(code == 0 and shift == 0 and len(got) == len(want) and worst < (0.05 if clip.name.startswith("he") else 1 / 32768) and order, clip.name,
             f"{len(got) // 4} values for {len(want) // 4}, moved by {shift}, largest difference {worst:.2e}, times {times[:3]}, with packets {late[:3]}; {last}")
     code, text, _ = run(clip, "0", "broken")
     say(code == 0, clip.name + " broken", f"exit {code}; {text.strip().splitlines()[-1] if text.strip() else ''}")

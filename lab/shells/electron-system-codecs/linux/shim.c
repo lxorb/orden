@@ -1,11 +1,11 @@
 // A libffmpeg.so for Electron on Linux. It stands before Electron's own build of FFmpeg that
-// has no decoder of H.264 or AAC (libffmpeg_real.so) and gives Chromium those of systemdec.c.
+// has no decoder of H.264 or AAC (libffmpeg_real.so) and gives Chromium those of systemdec_linux.c.
 // Without a system FFmpeg all stays as Electron's library alone has it.
 //
 // Compiled with the headers of Electron's FFmpeg. See memory.c for the libraries it loads.
 #define SYSTEM_LIBRARY "libsystemcodec.so."
 #define SYSTEM_FLAGS RTLD_DEEPBIND
-#include "../decoders/systemdec.c"
+#include "../decoders/systemdec_linux.c"
 
 #define EXPORT __attribute__((visibility("default")))
 
