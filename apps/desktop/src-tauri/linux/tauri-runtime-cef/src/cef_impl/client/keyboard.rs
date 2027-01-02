@@ -17,6 +17,7 @@ wrap_keyboard_handler! {
   pub struct TauriCefKeyboardHandler {
     devtools_enabled: bool,
     label: Option<String>,
+    seen: crate::kept::Seen,
   }
 
   impl KeyboardHandler {
@@ -53,7 +54,13 @@ wrap_keyboard_handler! {
       #[cfg(windows)]
       if let Some(event) = event
         && let Some(host) = browser.and_then(|browser| browser.host())
-        && crate::platform::key_pressed(host.window_handle(), event)
+        && crate::platform::key_pressed(
+          match self.seen {
+            crate::kept::Seen::Window => host.window_handle().0 as isize,
+            crate::kept::Seen::Element { over } => over,
+          },
+          event,
+        )
       {
         return 1;
       }

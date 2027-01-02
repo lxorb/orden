@@ -9,6 +9,7 @@ use tauri_runtime::{UserEvent, window::WindowId};
 
 use crate::{
   cef_impl::{ipc, lent::Lent, request_handler},
+  kept::Seen,
   macros::wrap_with_args,
   runtime::{CefRuntime, Message, RuntimeContext},
 };
@@ -123,6 +124,7 @@ wrap_with_args! {
     popup_family: Weak<crate::popup::PopupFamily>,
     opener: Option<crate::popup::PopupRequest>,
     shown: Arc<AtomicBool>,
+    seen: Seen,
     pub(crate) handlers: TauriCefBrowserClientHandlers<T>,
     sender: Sender<Message<T>>,
     pub(crate) own_page: Option<Arc<request_handler::OwnPage>>,
@@ -196,6 +198,7 @@ wrap_with_args! {
           popup_family: family.clone(),
           opener: Some(opener),
           shown: Arc::new(true.into()),
+          seen: Seen::Window,
           handlers: TauriCefBrowserClientHandlers {
             // Only the internal navigation observer, never the opener's app
             // observer. A popup is a separate native browser that navigates
@@ -251,6 +254,7 @@ wrap_with_args! {
         frame_navigation_state: self.frame_navigation_state.clone(),
         popup_family: self.popup_family.clone(),
         opener: self.opener.clone(),
+        seen: self.seen,
         create_popup,
       }))
     }
@@ -302,6 +306,7 @@ wrap_with_args! {
       Some(TauriCefKeyboardHandler::new(
         self.devtools_enabled,
         self.opener.is_none().then(|| self.label.clone()),
+        self.seen,
       ))
     }
 

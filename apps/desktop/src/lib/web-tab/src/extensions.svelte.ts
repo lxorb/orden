@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import type { ExtensionsShown, Gaps, PopupSaid } from '../../crate/src/api'
+import type { ExtensionsShown, Gaps, PopupOpened, PopupSaid } from '../../crate/src/api'
 import { amend, stored, invoke, isDesktop } from '../../platform/src/api'
 
 export type Extension = ExtensionsShown
@@ -30,12 +30,7 @@ export interface Popped {
   id: string
   tab: string
 }
-interface PopupRect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+export type PopupSize = Omit<PopupSaid & { kind: 'size' }, 'kind'>
 function saidBy(error: unknown): string {
   return typeof error === 'string' ? error : error instanceof Error ? error.message : 'that did not work'
 }
@@ -143,7 +138,7 @@ class Extensions {
   close(which?: Popped): void {
     if (!which || this.popped === which) this.pop(null)
   }
-  heardPopup(popped: Popped, one: PopupSaid): { width: number; height: number } | null {
+  heardPopup(popped: Popped, one: PopupSaid): PopupSize | null {
     if (one.kind === 'size') return { width: one.width, height: one.height }
     this.close(popped)
     if (one.kind === 'failed') {
@@ -156,19 +151,13 @@ class Extensions {
     if (this.popped) void invoke('extension_popup_close').catch(() => undefined)
     this.popped = next
   }
-  async build(popped: Popped, at: () => PopupRect | null): Promise<string | null> {
-    const rect = at()
-    if (this.popped !== popped || !rect) return null
+  async build(popped: Popped): Promise<PopupOpened | null> {
+    if (this.popped !== popped) return null
     try {
-      const asked = { id: popped.id, tab: popped.tab, rect }
-      const label = (await invoke('extension_popup_open', asked)) ?? null
+      const built = (await invoke('extension_popup_open', { id: popped.id, tab: popped.tab })) ?? null
       if (this.popped !== popped) return null
-      if (!at()) {
-        if (label) await invoke('extension_popup_close', { label }).catch(() => undefined)
-        return null
-      }
       if (this.problems.delete(popped.id)) this.change(popped.id, { problem: null })
-      return label
+      return built
     } catch (error) {
       if (this.popped !== popped) return null
       const why = typeof error === 'string' && error ? error : 'that popup could not be opened'

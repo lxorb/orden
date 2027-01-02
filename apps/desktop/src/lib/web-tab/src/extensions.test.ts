@@ -116,20 +116,19 @@ test('one popup at a time, and pressing its button again closes it', () => {
   extensions.open('b', 't1')
   expect(extensions.popped).toBeNull()
 })
-const RECT = { x: 10, y: 20, width: 25, height: 25 }
 test('a popup that cannot be opened closes and says why on its button, and the app goes on', async () => {
   await extensions.load()
   builds.push('that popup could not be opened: no')
   extensions.open('a', 't1')
   const popped = extensions.popped
   if (!popped) throw new Error('no popup')
-  await extensions.build(popped, () => RECT)
+  await extensions.build(popped)
   expect(extensions.popped).toBeNull()
   expect(extensions.list[0]?.problem).toBe('that popup could not be opened: no')
   extensions.open('a', 't1')
   const again = extensions.popped
   if (!again) throw new Error('no popup')
-  await extensions.build(again, () => RECT)
+  await extensions.build(again)
   expect(extensions.list[0]?.problem).toBeNull()
   extensions.close()
 })
@@ -138,7 +137,7 @@ test('a popup closed while it was being built goes', async () => {
   extensions.open('a', 't1')
   const late = extensions.popped
   if (!late) throw new Error('no popup')
-  const building = extensions.build(late, () => RECT)
+  const building = extensions.build(late)
   extensions.close()
   await building
   expect(asked.map((one) => one.command)).toEqual(['extension_popup_open', 'extension_popup_close'])

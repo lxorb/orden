@@ -262,6 +262,26 @@ pub(crate) fn loads(
         _ => {}
     })
 }
+pub(crate) fn in_element(page: orden_web::engine::Page) -> orden_web::engine::Page {
+    use tauri_runtime_cef::WebviewBuilderCefExt as _;
+    page.in_element()
+}
+pub(crate) fn surface(
+    interface: &tauri::Webview,
+    page: &tauri::Webview,
+    then: orden_web::engine::Given,
+) -> Result<(), String> {
+    use cef::ImplBrowser as _;
+    use tauri_runtime_cef::WebviewCefExt as _;
+    let interface = interface.clone();
+    page.with_cef_webview(move |page| {
+        let page = page.browser().identifier();
+        let _ = interface.with_cef_webview(move |interface| {
+            then(tauri_runtime_cef::surface(&interface.browser(), page));
+        });
+    })
+    .map_err(|error| format!("that page could not be reached: {error}"))
+}
 pub(crate) fn stop(view: &tauri::Webview) -> Result<(), String> {
     use cef::ImplBrowser as _;
     use tauri_runtime_cef::WebviewCefExt as _;

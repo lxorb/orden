@@ -20,7 +20,6 @@ struct Keyboard {
     shown: BTreeSet<String>,
     layers: usize,
     lent: bool,
-    over: Option<String>,
     on_app: bool,
     said: u64,
     press: u64,
@@ -31,8 +30,7 @@ impl Keyboard {
             (self.wants, self.layers, self.lent, self.said) = (wants, layers, false, said);
         }
     }
-    fn pressed(&mut self, page: &str, tab: Option<String>) -> Option<Chosen> {
-        self.over.take_if(|over| over != page);
+    fn pressed(&mut self, tab: Option<String>) -> Option<Chosen> {
         (self.lent, self.on_app) = (false, false);
         let tab = tab?;
         (self.wants, self.layers, self.press) = (Some(tab.clone()), 0, self.press + 1);
@@ -42,9 +40,6 @@ impl Keyboard {
         self.on_app || self.press > press
     }
     fn home<'a>(&'a self, window: &'a str) -> &'a str {
-        if let Some(over) = &self.over {
-            return over;
-        }
         let wants = self.wants.as_deref().filter(|_| self.layers == 0 && !self.lent);
         self.shown
             .iter()
@@ -86,7 +81,7 @@ pub fn x11_asked(window: &str, time: u32) -> bool {
     holds || APP.get().is_some_and(|app| native::take(app, due, time))
 }
 pub fn page_pressed(app: &AppHandle, window: &str, page: &str) {
-    let chosen = keyboard(window, |one| one.pressed(page, tab_of(page)));
+    let chosen = keyboard(window, |one| one.pressed(tab_of(page)));
     settle(app, window);
     if let Some(chosen) = chosen {
         let _ = CHOSEN.tell(app, window, &chosen);
@@ -112,19 +107,12 @@ pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
 }
 pub fn closed(app: &AppHandle, page: &str) {
     native::let_go_of(page);
-    let had = |(window, one): (&String, &mut Keyboard)| {
-        let had = one.shown.remove(page) | one.over.take_if(|over| over == page).is_some();
-        had.then(|| window.clone())
-    };
+    let had =
+        |(window, one): (&String, &mut Keyboard)| one.shown.remove(page).then(|| window.clone());
     let windows: Vec<String> = KEYBOARDS.held().iter_mut().filter_map(had).collect();
     for window in windows {
         settle(app, &window);
     }
-}
-pub fn over(app: &AppHandle, window: &str, popup: &str) {
-    keyboard(window, |one| one.over = Some(popup.to_string()));
-    native::meet(app, popup, window);
-    settle(app, window);
 }
 fn view_pressed(app: &AppHandle, window: &str, view: &str) {
     if view == window {
@@ -150,7 +138,7 @@ pub fn window_gone(window: &str) {
 }
 const LENT: Wire<()> = Wire::new("orden://keyboard-lent");
 pub fn lend(app: &AppHandle, window: &str) {
-    keyboard(window, |one| (one.lent, one.over) = (true, None));
+    keyboard(window, |one| one.lent = true);
     settle(app, window);
     let _ = LENT.tell(app, window, &());
 }
@@ -516,9 +504,7 @@ mod tests {
         assert_eq!(one.home("main"), "main");
         (one.lent, one.wants) = (false, Some("b".into()));
         assert_eq!(one.home("main"), B);
-        one.over = Some(A.into());
-        assert_eq!(one.home("main"), A);
-        (one.over, one.wants) = (None, None);
+        one.wants = None;
         assert_eq!(one.home("main"), "main");
     }
     #[test]
@@ -529,7 +515,7 @@ mod tests {
         for (wants, layers) in [(None, 0), (Some("a"), 0), (Some("a"), 1)] {
             one.hear(wants.map(Into::into), layers, one.said + 1, Some(one.press));
             let heard = one.press;
-            let press = one.pressed(B, Some("b".into())).map(|chosen| chosen.press);
+            let press = one.pressed(Some("b".into())).map(|chosen| chosen.press);
             assert_eq!(one.home("main"), B);
             one.hear(wants.map(Into::into), 1, one.said + 1, Some(heard));
             assert_eq!(one.home("main"), B);
@@ -540,11 +526,11 @@ mod tests {
     #[test]
     fn a_press_is_the_last_one_until_the_next_on_a_page_or_on_the_app() {
         let mut one = Keyboard::default();
-        let first = one.pressed(A, Some("a".into())).map_or(0, |chosen| chosen.press);
+        let first = one.pressed(Some("a".into())).map_or(0, |chosen| chosen.press);
         assert!(!one.pressed_since(first));
         one.on_app = true;
         assert!(one.pressed_since(first));
-        let second = one.pressed(B, Some("b".into())).map_or(0, |chosen| chosen.press);
+        let second = one.pressed(Some("b".into())).map_or(0, |chosen| chosen.press);
         assert!(one.pressed_since(first));
         assert!(!one.pressed_since(second));
     }
@@ -552,11 +538,8 @@ mod tests {
     fn a_press_the_app_is_not_told_of_leaves_its_word_heard() {
         let mut one = Keyboard::default();
         one.shown.extend([A.into(), B.into()]);
-        one.over = Some("own-popup-0".into());
         let heard = one.press;
-        assert!(one.pressed("own-popup-0", None).is_none());
-        assert_eq!(one.home("main"), "own-popup-0");
-        one.over = None;
+        assert!(one.pressed(None).is_none());
         one.hear(Some("b".into()), 0, 1, Some(heard));
         assert_eq!(one.home("main"), B);
     }

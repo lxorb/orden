@@ -139,7 +139,6 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'dropped_files',
     'extension_popup_close',
     'extension_popup_open',
-    'extension_popup_place',
     'extension_press',
     'extensions_install',
     'extensions_list',

@@ -19,6 +19,7 @@ pub type Tell = fn(&Webview, Option<&str>, Vec<(&'static str, Value)>);
 pub type Zooms = Box<dyn Fn(crate::web_page::Step) + Send + Sync>;
 pub type Fills = Box<dyn Fn(bool) + Send + Sync>;
 pub type Asks = std::sync::Arc<dyn Fn(crate::web_asks::Ask) -> bool + Send + Sync>;
+pub type Given = Box<dyn FnOnce(Option<String>) + Send>;
 pub type Loads = Box<dyn Fn(Loading<'_>) + Send + Sync>;
 pub type Page = WebviewBuilder<orden_base::Engine>;
 pub type ChromePage = Box<dyn Fn(&str, std::time::Duration) -> Option<Value> + Send>;
@@ -40,6 +41,8 @@ pub struct Engine {
     pub fills: fn(Page, Fills) -> Page,
     pub unfill: fn(&Webview) -> Result<(), String>,
     pub asks: fn(Page, Asks) -> Page,
+    pub in_element: fn(Page) -> Page,
+    pub surface: fn(&Webview, &Webview, Given) -> Result<(), String>,
     pub menu_pick: fn(u64, Option<i32>) -> bool,
     pub dialog_answer: fn(u64, bool, Option<String>, Option<String>) -> bool,
     pub permission_answer: fn(u64, bool) -> bool,
@@ -60,6 +63,18 @@ pub fn asks(page: Page, asks: Asks) -> Page {
         Ok(engine) => (engine.asks)(page, asks),
         Err(_) => page,
     }
+}
+pub fn in_element(page: Page) -> Result<Page, String> {
+    Ok((engine()?.in_element)(page))
+}
+pub async fn surface(interface: &Webview, page: &Webview) -> Result<String, String> {
+    let (given, mut waiting) = tauri::async_runtime::channel(1);
+    let then = Box::new(move |id| {
+        let _ = given.try_send(id);
+    });
+    (engine()?.surface)(interface, page, then)?;
+    let id = waiting.recv().await.flatten();
+    id.ok_or_else(|| "the engine has no picture of that page to show".into())
 }
 pub fn chrome_page(
     beside: &Webview,
