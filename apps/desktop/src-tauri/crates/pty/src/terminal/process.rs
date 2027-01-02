@@ -522,7 +522,7 @@ mod tests {
     fn a_program_whose_file_is_a_version_goes_by_the_name_it_was_started_as() {
         let dir = tempfile::tempdir().unwrap();
         let (file, link) = (dir.path().join("2.1.358"), dir.path().join("claude"));
-        std::fs::copy("/bin/sleep", &file).unwrap();
+        orden_base::carry::copy_file(std::path::Path::new("/bin/sleep"), &file).unwrap();
         std::os::unix::fs::symlink(&file, &link).unwrap();
         let mut child = std::process::Command::new(&link).arg("5").spawn().unwrap();
         let name = name_of(child.id());
