@@ -1,5 +1,5 @@
 import { modes } from './modes.svelte'
-import { cameraWheel, NOTCH, wheelPixels } from '../../camera/src/api'
+import { cameraWheel, NOTCH } from '../../camera/src/api'
 import { isDesktop } from '../../platform/src/api'
 
 const ONE_NOTCH = 50
@@ -13,7 +13,7 @@ export function watchTextSize(): () => void {
       if (!overNote(event.target)) return
       const grows = Math.log(by) / Math.log(NOTCH)
       turned = turned * grows < 0 ? grows : turned + grows
-      const step = Math.sign(Math.abs(wheelPixels(event).y) >= ONE_NOTCH ? grows : Math.trunc(turned))
+      const step = Math.sign(event.deltaMode || Math.abs(event.deltaY) >= ONE_NOTCH ? grows : Math.trunc(turned))
       if (!step) return
       turned = 0
       modes.step('zoom', step)
