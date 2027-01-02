@@ -1,10 +1,9 @@
 <script lang="ts">
   import CircleStop from 'lucide/dist/esm/icons/circle-stop.mjs'
-  import Ellipsis from 'lucide/dist/esm/icons/ellipsis.mjs'
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
   import { Icon } from '../../../glyphs/src/api'
-  import { agoShort, Glyph } from '../../../ui-controls/src/api'
-  import { longPress, menu, prompt, UnreadDot } from '../../../ui-kit/src/api'
+  import { agoShort, OpenSetting } from '../../../ui-controls/src/api'
+  import { menu, prompt, UnreadDot } from '../../../ui-kit/src/api'
   import { region } from '../../../platform/src/api'
   import { held, type HeldRow, tabOf } from './held.svelte'
   import { remote } from './hosts.svelte'
@@ -83,38 +82,22 @@
   <div class="orden-box">
     {#each held.list as row (row.key)}
       {@const name = named(row)}
-      <div class="orden-setting session" class:pressable={!row.ended} role="group" aria-label={name}>
-        <button
-          class="orden-text open"
-          disabled={row.ended}
-          title={tip(name, row.folder, row.watched && !row.open)}
-          onclick={() => held.open(row)}
-          oncontextmenu={(event) => more(event, row)}
-          use:longPress={(event) => more(event, row)}
-        >
-          <span class="orden-setting-mark" style:color={tint(row.host)} aria-hidden="true">
-            <Icon icon={null} fallback={TERMINAL_MARKS[terminalMark(row.shell, row.program)]} />
-          </span>
-          <span class="orden-one-line">{name}</span>
-          {#if row.host !== null && row.name !== null}<small class="orden-row-meta orden-one-line host"
-              >{machine(row.host)}</small
-            >{/if}
-        </button>
+      <OpenSetting
+        label={name}
+        detail={row.host !== null && row.name !== null ? machine(row.host) : undefined}
+        title={tip(name, row.folder, row.watched && !row.open)}
+        tint={tint(row.host)}
+        disabled={row.ended}
+        onopen={() => held.open(row)}
+        onmenu={(event: MouseEvent) => more(event, row)}
+      >
+        {#snippet mark()}<Icon icon={null} fallback={TERMINAL_MARKS[terminalMark(row.shell, row.program)]} />{/snippet}
         {#if row.ended}<small class="orden-row-meta">Ended</small>{:else}{@render state(
             row.open,
             row.watched,
             row.last,
           )}{/if}
-        <button
-          class="orden-glyph more"
-          title="More"
-          aria-label="More"
-          aria-haspopup="menu"
-          onclick={(event) => more(event, row)}
-        >
-          <Glyph node={Ellipsis} />
-        </button>
-      </div>
+      </OpenSetting>
     {/each}
   </div>
   {#if idle}
@@ -126,45 +109,16 @@
   <h3>tmux</h3>
   <div class="orden-box">
     {#each held.tmux as row (row.name)}
-      <div class="orden-setting session pressable">
-        <button class="orden-text open" title={tip(row.name, row.folder, row.attached)} onclick={() => held.adopt(row)}>
-          <span class="orden-setting-mark" aria-hidden="true">
-            <Icon icon={null} fallback={TERMINAL_MARKS[terminalMark('', row.program)]} />
-          </span>
-          <span class="orden-one-line">{row.name}</span>
-        </button>
+      <OpenSetting label={row.name} title={tip(row.name, row.folder, row.attached)} onopen={() => held.adopt(row)}>
+        {#snippet mark()}<Icon icon={null} fallback={TERMINAL_MARKS[terminalMark('', row.program)]} />{/snippet}
         {@render state(false, row.attached, row.last)}
-      </div>
+      </OpenSetting>
     {/each}
   </div>
 {/if}
 
 <style>
-  .session {
-    position: relative;
-    flex-wrap: nowrap;
-  }
-  .open {
-    flex: 1;
-    align-self: stretch;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-  }
-  .open::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-  }
-  .host {
-    flex: 1 1 var(--space-7);
-    max-width: max-content;
-  }
   .state {
     display: flex;
-  }
-  .more {
-    position: relative;
   }
 </style>
