@@ -2,6 +2,7 @@ import { untrack } from 'svelte'
 import { account } from '../../../accounts/src/api'
 import type { Ask } from '../../../agent-protocol/src/api'
 import { answerThreadSpaces } from '../../../automation/src/api'
+import { wroteWithAi } from '../../../history/src/api'
 import { afterQuiet, atMoment, found, whenQuiet, windows, invoke, onceAFrame, log } from '../../../platform/src/api'
 import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
@@ -1052,6 +1053,7 @@ class Chat implements Panel {
     const root = spaceOfThread(thread)?.root
     const path = root ? await workspace.noteFrom(text, root) : null
     if (path) {
+      wroteWithAi(path, providerOf(thread)?.name ?? 'AI')
       await workspace.open(path)
       return
     }

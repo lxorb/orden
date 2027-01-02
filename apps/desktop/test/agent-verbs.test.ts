@@ -454,10 +454,7 @@ vi.mock('../src/lib/history/src/api', () => ({
   versionText: () => Promise.resolve('old words'),
 }))
 const told = vi.hoisted(() => vi.fn(() => Promise.resolve()))
-vi.mock('../src/lib/accounts/src/api', async (original) => ({
-  ...(await original<object>()),
-  api: { tellNoteActivity: told },
-}))
+vi.mock('../src/lib/accounts/src/api', () => ({ api: { tellNoteActivity: told } }))
 const synced = vi.hoisted(() => new Map<string, { id: string }>())
 vi.mock('../src/lib/sync-store/src/api', () => ({
   sync: { nudge: () => undefined, pass: () => Promise.resolve(), tracked: (path: string) => synced.get(path) },

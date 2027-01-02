@@ -1,6 +1,6 @@
-import { onceLoaded, pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded, unawaited } from '@orden/contracts'
 import type { SidebarPart } from '@orden/contracts'
-import { setAiRunner } from '@orden/editor'
+import { setAiRunner, setAiWrote } from '@orden/editor'
 import { archiveTool, chatsUnread, lookAtLaunch } from './unread.svelte'
 export type { Listed } from './commands/todos'
 export type { Panel, PanelCommand } from './commands/types'
@@ -19,6 +19,7 @@ export function installAiRunner() {
     const { answer } = await import('./answering')
     await answer(ask, signal)
   })
+  setAiWrote((note, ai) => unawaited(import('./wrote').then(({ wroteIn }) => wroteIn(note, ai))))
 }
 const quickly = onceLoaded(() => import('./quick.svelte'), 'typed')
 export function askQuickly(): void {

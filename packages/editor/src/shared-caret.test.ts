@@ -2,7 +2,8 @@
 import type { EditorView } from '@codemirror/view'
 import { expect, test } from 'vitest'
 import { createEditor } from './editor'
-import { ANSWER, type Caret, SharedDoc, undoEdit } from './shared'
+import { byAi, type Caret, setAiWrote, SharedDoc, undoEdit } from './shared'
+import { later } from './writing'
 import { keptViews } from '../test/views'
 
 const NOTE = '# Title\n\nwords'
@@ -35,11 +36,27 @@ test('words an AI writes for the reader tell the same as words the reader types 
   const inNote = shown(3)
   byHand.view.dispatch({ changes: { from: 14, insert: ' more' }, selection: { anchor: 19 }, userEvent: 'input.type' })
   byAgent.note.edit([{ from: 14, to: 14, insert: ' more' }], { userEvent: 'agent' })
-  inNote.view.dispatch({ changes: { from: 14, insert: ' more' }, userEvent: ANSWER })
+  inNote.view.dispatch({ changes: { from: 14, insert: ' more' }, userEvent: byAi('Claude') })
   expect(byHand.heard).toEqual([at(19, true)])
   expect(byAgent.heard).toEqual(byHand.heard)
   expect(inNote.heard).toEqual(byHand.heard)
   expect(byAgent.view.state.selection.main.head).toBe(3)
+})
+test('words an AI wrote are told with its name wherever they land, and the reader’s own are not (lxorb/orden-issues#3492)', () => {
+  const told: [SharedDoc, string][] = []
+  setAiWrote((note, ai) => told.push([note, ai]))
+  const { note, view } = shown(7)
+  const rewrite = later(view)
+  const insert = { changes: { from: 7, insert: 's' } }
+  view.dispatch({ ...insert, userEvent: 'input.paste' })
+  view.dispatch({ ...insert, userEvent: byAi('GPT 5.1', 'input.paste') })
+  note.leave(view)
+  rewrite(() => ({ ...insert, userEvent: byAi('Claude', 'rewrite') }))
+  setAiWrote(null)
+  expect(told).toEqual([
+    [note, 'GPT 5.1'],
+    [note, 'Claude'],
+  ])
 })
 test('words from a file or from the room tell nothing, and a listener that stopped hears no more', () => {
   const { note, view, heard } = shown(7)

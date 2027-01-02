@@ -2,7 +2,7 @@ import { type EditorState, type Extension, StateEffect, StateField, type Transac
 import { fenceCode, fenceLanguage, fenceLead, fenceNear, opensFence } from '../fence'
 import { given } from '../given'
 import { todayOf } from '@orden/markdown/days'
-import { ANSWER, documentOf, type SharedDoc } from '../shared'
+import { byAi, documentOf, type SharedDoc } from '../shared'
 import { answerParts, answerSpan, isAiLanguage, mentionsNote } from './block'
 
 export interface AiAsk {
@@ -10,7 +10,7 @@ export interface AiAsk {
   note: string | null
   shows: SharedDoc | null
   place?: string | null
-  started: (model: string) => void
+  started: (model: string, ai?: string) => void
   wrote: (text: string) => void
 }
 export const aiPlace = given<string | null>(null)
@@ -44,10 +44,11 @@ interface AiRun {
   readonly from: number
   readonly body: number | null
   readonly at: number | null
+  readonly ai: string
   readonly stop: () => void
 }
 const openAsk = StateEffect.define<{ id: number; from: number; stop: () => void }>()
-const beganAnswer = StateEffect.define<{ id: number; body: number }>()
+const beganAnswer = StateEffect.define<{ id: number; body: number; ai: string }>()
 const wroteAnswer = StateEffect.define<{ id: number; at: number }>()
 const closeAsk = StateEffect.define<number>()
 const asks = StateField.define<readonly AiRun[]>({
@@ -73,10 +74,10 @@ const asks = StateField.define<readonly AiRun[]>({
       if (effect.is(openAsk)) {
         const { id, from, stop } = effect.value
         for (const run of next.filter((one) => one.from === from)) run.stop()
-        next = [...next.filter((one) => one.from !== from), { id, from, body: null, at: null, stop }]
+        next = [...next.filter((one) => one.from !== from), { id, from, body: null, at: null, ai: '', stop }]
       } else if (effect.is(beganAnswer)) {
-        const { id, body } = effect.value
-        next = next.map((run) => (run.id === id ? { ...run, body, at: body } : run))
+        const { id, body, ai } = effect.value
+        next = next.map((run) => (run.id === id ? { ...run, body, at: body, ai } : run))
       } else if (effect.is(wroteAnswer)) {
         const { id, at } = effect.value
         next = next.map((run) => (run.id === id ? { ...run, at } : run))
@@ -125,7 +126,7 @@ export function askAiFence(view: AiView, fence: AiFence): boolean {
       note: mentionsNote(prompt) ? view.state.doc.toString() : null,
       shows,
       place: view.state.facet(aiPlace),
-      started: (model) => holding((holder) => beginAnswer(holder, id, model)),
+      started: (model, ai = model) => holding((holder) => beginAnswer(holder, id, model, ai)),
       wrote: (text) => holding((holder) => writeAnswer(holder, id, text)),
     },
     controller.signal,
@@ -139,7 +140,7 @@ export function askAiFence(view: AiView, fence: AiFence): boolean {
     })
   return true
 }
-function beginAnswer(view: AiView, id: number, model: string) {
+function beginAnswer(view: AiView, id: number, model: string, ai: string) {
   const live = runOf(view.state, id)
   if (!live) return
   if (live.body !== null) return
@@ -154,9 +155,9 @@ function beginAnswer(view: AiView, id: number, model: string) {
   const from = existing ? span.from + found.lead.length : span.from
   view.dispatch({
     changes: { from, to: span.to, insert: `${lead}${head}${tail}` },
-    effects: beganAnswer.of({ id, body: from + lead.length + head.length }),
+    effects: beganAnswer.of({ id, body: from + lead.length + head.length, ai }),
     scrollIntoView: true,
-    userEvent: ANSWER,
+    userEvent: byAi(ai),
   })
 }
 function within(text: string, lead: string): string {
@@ -171,7 +172,7 @@ function writeAnswer(view: AiView, id: number, text: string) {
   view.dispatch({
     changes: { from: live.at, insert: written },
     effects: wroteAnswer.of({ id, at: live.at + written.length }),
-    userEvent: ANSWER,
+    userEvent: byAi(live.ai),
   })
 }
 function trimAnswer(view: AiView, id: number) {
@@ -181,6 +182,6 @@ function trimAnswer(view: AiView, id: number) {
   const text = view.state.doc.sliceString(live.body, live.at)
   const kept = text.replace(/\s+$/, '')
   if (kept.length === text.length) return
-  view.dispatch({ changes: { from: live.body + kept.length, to: live.at, insert: '' }, userEvent: ANSWER })
+  view.dispatch({ changes: { from: live.body + kept.length, to: live.at, insert: '' }, userEvent: byAi(live.ai) })
 }
 export const aiExtension: Extension = [asks]

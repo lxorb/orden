@@ -1,7 +1,8 @@
 import { SvelteMap } from 'svelte/reactivity'
 import { askSheet, onceLoaded, type Source, unawaited, pressLoaded } from '@orden/contracts'
-import { documentOf, type EditorView, type SharedDoc, type Text, typedOver } from '@orden/editor'
+import { byAi, documentOf, type EditorView, type SharedDoc, type Text, typedOver } from '@orden/editor'
 import { Draft } from '../../drafts/src/api'
+import { wroteWithAi } from '../../history/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { carried, type ContextKind, insertion } from './quick'
@@ -11,6 +12,7 @@ import { textOf } from './chat/transcript'
 import { noteInFront, SELECTION_CHIP, selectionHere } from './store/around'
 import type { Around } from './store/gather'
 import type { Mention } from './store/mentions'
+import { providerOf } from './store/models.svelte'
 
 type Chat = (typeof import('./store/chat.svelte'))['chat']
 interface Context {
@@ -239,19 +241,20 @@ class Quick {
     await chat.openThread(thread.id)
   }
   async addToNote(text: string) {
-    const { target } = this.now
+    const { target, thread } = this.now
+    const by = providerOf(thread)?.name ?? 'AI'
     const view = target?.view
     if (view?.dom.isConnected && !view.state.readOnly && documentOf(view) === target?.shows) {
       const doc = view.state.doc.toString()
       const at = view.state.doc === target.doc ? target.at : carried(target.doc.toString(), doc, target.at)
       const { from, words, trail } = insertion(doc, Math.min(at, doc.length), text)
-      view.dispatch(typedOver({ from }, words, 'input.paste', trail))
+      view.dispatch(typedOver({ from }, words, byAi(by, 'input.paste'), trail))
       this.close()
       view.focus()
       return
     }
     const { pad } = await import('../../scratchpad/src/api')
-    await (await pad()).append(text)
+    wroteWithAi(await (await pad()).append(text), by)
     this.close()
   }
 }

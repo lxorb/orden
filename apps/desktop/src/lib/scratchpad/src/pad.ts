@@ -29,10 +29,11 @@ class Scratchpad {
   async text(): Promise<string> {
     return (await workspace.noteText(await this.where())) ?? ''
   }
-  async append(words: string): Promise<void> {
+  async append(words: string): Promise<string> {
     const path = await this.where()
     const { kind } = await changeText(workspace, path, (now) => joined(now, words))
     if (kind === 'left') throw new Error(`${path} would not read`)
+    return path
   }
   async onDisk(): Promise<string> {
     const path = await this.loose()

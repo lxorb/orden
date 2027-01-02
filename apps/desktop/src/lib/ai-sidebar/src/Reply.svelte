@@ -5,7 +5,7 @@
   import Sparkles from 'lucide/dist/esm/icons/sparkles.mjs'
   import TextCursorInput from 'lucide/dist/esm/icons/text-cursor-input.mjs'
   import { SvelteSet } from 'svelte/reactivity'
-  import { type EditorView, later, typedOver } from '@orden/editor'
+  import { byAi, type EditorView, later, typedOver } from '@orden/editor'
   import { dollarMaths } from '@orden/markdown/streamed'
   import { shownPath } from '@orden/markdown/shown'
   import AnswerText from './AnswerText.svelte'
@@ -75,7 +75,8 @@
   }
   function insert() {
     if (!view || view.state.readOnly) return
-    later(view, undefined, true)((state) => typedOver(state.selection.main, inserted(), 'input.paste'))
+    const userEvent = byAi(chat.provider?.name ?? 'AI', 'input.paste')
+    later(view, undefined, true)((state) => typedOver(state.selection.main, inserted(), userEvent))
   }
   function askAgain(): Act {
     const again = { label: 'Ask again', icon: RotateCw, run: () => chat.retry() }

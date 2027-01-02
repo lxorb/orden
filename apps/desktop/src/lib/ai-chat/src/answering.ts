@@ -29,7 +29,7 @@ export async function answer(ask: AiAsk, signal: AbortSignal) {
     if (!piece) return
     if (!began.yet) {
       began.yet = true
-      ask.started(began.model)
+      ask.started(began.model, provider.name)
     }
     ask.wrote(piece)
   }

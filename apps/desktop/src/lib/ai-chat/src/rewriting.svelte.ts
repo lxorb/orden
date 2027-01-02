@@ -1,5 +1,14 @@
 import { askSheet, type CommandExtension, type Source } from '@orden/contracts'
-import { documentOf, type EditorView, type Landing, later, type SharedDoc, sourceHere, typedOver } from '@orden/editor'
+import {
+  byAi,
+  documentOf,
+  type EditorView,
+  type Landing,
+  later,
+  type SharedDoc,
+  sourceHere,
+  typedOver,
+} from '@orden/editor'
 import { systemLocale } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { complete, wasStopped, ai, type Provider } from '../../ai-providers/src/api'
@@ -17,7 +26,10 @@ class Attempt {
   is = $state<'running' | 'whole' | 'cut'>('running')
   trouble = $state<string | null>(null)
   readonly stopper = new AbortController()
-  constructor(readonly verb: Verb) {}
+  constructor(
+    readonly verb: Verb,
+    readonly by: string,
+  ) {}
   refused(why: string): void {
     this.trouble = why
     this.is = 'cut'
@@ -44,9 +56,9 @@ class Rewriting {
     const { chosen } = this
     if (!chosen) return
     this.now?.stopper.abort()
-    const now = new Attempt(verb)
-    this.now = now
     const provider = ai.providerFor('rewrite')
+    const now = new Attempt(verb, provider?.name ?? '')
+    this.now = now
     if (!provider) now.refused('Add an AI provider in Settings first.')
     else if (!agentsMayRead(chosen.shows)) now.refused(SHUT_TO_AGENTS)
     else void this.ask(now, provider, chosen.text)
@@ -70,17 +82,17 @@ class Rewriting {
     const { chosen, now } = this
     const insert = now?.after.trim()
     if (!chosen || !insert || now?.is !== 'whole') return
-    if (this.replaced(chosen, insert)) this.close()
+    if (this.replaced(chosen, insert, now.by)) this.close()
     else now.trouble = 'The words chosen are no longer in the note, so nothing was replaced.'
   }
-  private replaced(chosen: Chosen, insert: string): boolean {
+  private replaced(chosen: Chosen, insert: string, by: string): boolean {
     let replaced = false
     chosen.land((state) => {
       const there = state.readOnly ? null : stillThere(state.doc.toString(), state.selection.main, chosen.text)
       if (!there) return null
       replaced = true
       const { changes, selection } = typedOver(there, insert)
-      return { changes, selection: { anchor: there.from, head: selection.head } }
+      return { changes, selection: { anchor: there.from, head: selection.head }, userEvent: byAi(by, 'rewrite') }
     })
     return replaced
   }

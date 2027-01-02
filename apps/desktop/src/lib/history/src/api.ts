@@ -1,4 +1,4 @@
-import { settingsWindow } from '@orden/contracts'
+import { settingsWindow, unawaited } from '@orden/contracts'
 import type { Reached } from '../../platform/src/api'
 import type { UpdateKind } from './updates'
 import type { Version } from './versions'
@@ -19,6 +19,8 @@ export interface Update {
   ai?: string | undefined
 }
 export const loadHistory = () => import('./History.svelte')
+export const wroteWithAi = (path: string, ai: string): void =>
+  unawaited(import('./with-ai').then((one) => one.wroteWithAi(path, ai)))
 export const versionsOf = async (path: string): Promise<Version[]> => (await import('./versions')).versionsOf(path)
 export const versionText = async (version: Version, notePath: Reached): Promise<string> =>
   (await import('./versions')).versionText(version, notePath)

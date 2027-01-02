@@ -117,7 +117,14 @@ const wholeCharacters = EditorState.transactionFilter.of((made) => {
   })
   return mended.length ? [made, { changes: mended, sequential: true }] : made
 })
-export const ANSWER = 'answer'
+const ANSWER = 'answer'
+const BY = '.by.'
+export const byAi = (ai: string, userEvent = ANSWER): string => `${userEvent}${BY}${ai}`
+type AiWrote = (note: SharedDoc, ai: string) => void
+let aiWrote: AiWrote | null = null
+export function setAiWrote(next: AiWrote | null) {
+  aiWrote = next
+}
 const RUNS = ['input.type', 'delete.backward', 'delete.forward', 'delete.group']
 const STEPS_KEPT = 10_000
 export const undoSteps: Extension = [
@@ -262,17 +269,19 @@ export class SharedDoc {
     before?: EditorSelection,
   ) {
     if (before && !before.eq(this.state.selection)) this.select(before)
+    const [event, ai] = userEvent?.split(BY) ?? []
     const made = this.state.update({
       changes,
       selection,
       filter: false,
-      ...(userEvent ? { userEvent: userEvent === ANSWER ? 'input.type' : userEvent } : {}),
+      ...(event ? { userEvent: event === ANSWER ? 'input.type' : event } : {}),
     })
     this.state = made.state
     this.carry(changes, from)
     this.made(changes)
     this.took(made, 'reader')
-    this.tell(userEvent === ANSWER ? endOf(changes) : selection.main, true)
+    this.tell(event === ANSWER ? endOf(changes) : selection.main, true)
+    if (ai) aiWrote?.(this, ai)
     this.settle()
   }
   selected(selection: EditorSelection, userEvent?: string) {

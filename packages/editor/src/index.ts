@@ -3,6 +3,7 @@ export { HeldState } from './held'
 export { parsedOnScreen } from './parse-ahead'
 export { type Peer, remoteCarets, setPeers } from './carets'
 export {
+  byAi,
   type DocView,
   documentOf,
   type Heard,
@@ -11,6 +12,7 @@ export {
   letGo,
   type Mark,
   redoEdit,
+  setAiWrote,
   SharedDoc,
   sharing,
   undoEdit,
